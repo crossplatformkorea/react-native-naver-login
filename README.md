@@ -130,7 +130,7 @@ Info.plist에 naversearchapp 추가해도 작동이 안된다면 최대개수를
 
 #### 3. 로그인 후 돌아오는 URL 핸들링 로직 추가
 
-네이버 로그인이 성공한 후 우리앱으로 다시 돌아와 URL을 처리하기 위해 필요한 과정입니다. 앱에 `SceneDelegate`가 있으면 iOS는 `AppDelegate`가 아닌 `SceneDelegate`로 URL을 전달하므로, 아래에서 앱에 맞는 방법을 선택해주세요. Expo config plugin을 사용하신다면 `prebuild`가 알맞은 위치에 자동으로 추가합니다.
+네이버 로그인이 성공한 후 우리앱으로 다시 돌아와 URL을 처리하기 위해 필요한 과정입니다. 앱에 `SceneDelegate`가 있으면 iOS는 `AppDelegate`가 아닌 `SceneDelegate`로 URL을 전달하므로, 아래에서 앱에 맞는 방법을 선택해주세요. Expo config plugin을 사용하신다면 `prebuild`가 알맞은 위치에 자동으로 추가하고, `urlScheme`을 바꾸면 이전에 추가한 값을 교체합니다. 직접 작성하신 핸들러는 변경하지 않습니다.
 
 - 다른 URL 핸들링 로직이 없는경우
 
@@ -240,6 +240,8 @@ autolinking을 사용하지 않는 등 규칙을 직접 관리해야 한다면 �
 | getAgreement |        `String`        | `Promise<GetAgreementResponse>` | 약관 동의 대행 동의여부 불러오기 |
 | logout       |                        |         `Promise<void>`         | 로그아웃                         |
 | deleteToken  |                        |         `Promise<void>`         | 네이버 계정 연동 해제            |
+
+> `deleteToken`은 네이버 서버가 연동 해제에 성공했다고 응답한 경우에만 resolve됩니다. `initialize`를 호출하지 않았거나 로그인되어 있지 않은 경우, 서버에 연결하지 못한 경우에는 reject됩니다. 연결에 실패해도 기기에 저장된 토큰은 SDK가 삭제하므로, 다시 시도하려면 먼저 로그인해야 합니다. iOS SDK는 연결 실패를 알려주지 않아 5초 뒤에 reject됩니다.
 
 ### Type
 

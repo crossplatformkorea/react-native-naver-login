@@ -176,3 +176,96 @@ class AppDelegate: ExpoAppDelegate {
     expect(result).toMatch(/\}\n return true \}/);
   });
 });
+
+describe('a changed scheme', () => {
+  const prebuilt = {
+    appDelegate: (scheme: string) =>
+      addNaverUrlHandlerToAppDelegate(
+        fixture('AppDelegate.sdk57.swift'),
+        scheme
+      ),
+    sceneDelegate: (scheme: string) =>
+      addNaverUrlHandlerToSceneDelegate(
+        fixture('SceneDelegate.sdk58.swift'),
+        scheme
+      ),
+  };
+
+  it('replaces the one an earlier prebuild wrote', () => {
+    expect(
+      addNaverUrlHandlerToAppDelegate(prebuilt.appDelegate('old'), 'new')
+    ).toBe(prebuilt.appDelegate('new'));
+    expect(
+      addNaverUrlHandlerToSceneDelegate(prebuilt.sceneDelegate('old'), 'new')
+    ).toBe(prebuilt.sceneDelegate('new'));
+  });
+
+  it('replaces the one a version before 5.1.0 wrote', () => {
+    const before510 = (scheme: string) =>
+      `import Expo
+import NaverThirdPartyLogin
+
+class AppDelegate: ExpoAppDelegate {
+  public override func application(
+    _ app: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    if (url.scheme == "${scheme}") {
+        return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+      }
+      return super.application(app, open: url, options: options) || RCTLinkingManager.application(app, open: url, options: options)
+  }
+}
+`;
+
+    expect(addNaverUrlHandlerToAppDelegate(before510('old'), 'new')).toBe(
+      before510('new')
+    );
+  });
+
+  it.each([
+    [
+      'the README one',
+      `  if url.scheme == "own" {
+    return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+  }`,
+    ],
+    [
+      'one with more in it',
+      `    if url.scheme == "own" {
+      track(url)
+      return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+    }`,
+    ],
+  ])('leaves a handler the app wrote alone: %s', (_, handler) => {
+    const contents = `import Expo
+import NaverThirdPartyLogin
+
+class AppDelegate: ExpoAppDelegate {
+  func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+${handler}
+    return true
+  }
+}
+`;
+
+    expect(addNaverUrlHandlerToAppDelegate(contents, 'new')).toBe(contents);
+  });
+
+  it('leaves the README scene handler alone', () => {
+    const contents = `import NaverThirdPartyLogin
+
+class SceneDelegate: ExpoAppSceneDelegate {
+  override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    if let context = URLContexts.first(where: { $0.url.scheme == "own" }) {
+      NaverThirdPartyLoginConnection.getSharedInstance().scene(scene, openURLContexts: [context])
+      return
+    }
+  }
+}
+`;
+
+    expect(addNaverUrlHandlerToSceneDelegate(contents, 'new')).toBe(contents);
+  });
+});

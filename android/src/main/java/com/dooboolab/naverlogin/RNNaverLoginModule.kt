@@ -99,6 +99,12 @@ class RNNaverLoginModule(reactContext: ReactApplicationContext) : ReactContextBa
     @ReactMethod
     fun deleteToken(promise: Promise) {
         UiThreadUtil.runOnUiThread {
+            // The SDK would throw inside its own coroutine, which crashes the app.
+            if (!isInitialized()) {
+                val message = "initialize() 를 먼저 호출해야 합니다"
+                promise.safeReject(message, message)
+                return@runOnUiThread
+            }
             NidOAuthLogin().callDeleteTokenApi(
                 object : OAuthLoginCallback {
                     override fun onSuccess() = promise.safeResolve(null)
@@ -116,6 +122,10 @@ class RNNaverLoginModule(reactContext: ReactApplicationContext) : ReactContextBa
             )
         }
     }
+
+    /** `getState()` reads preferences that need the context `initialize()` sets. */
+    private fun isInitialized() =
+        NaverIdLoginSDK.isInitialized() && NaverIdLoginSDK.getState() != NidOAuthLoginState.NEED_INIT
 
     companion object {
         private var loginPromise: Promise? = null

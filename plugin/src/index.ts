@@ -13,6 +13,7 @@ import {
   addNaverUrlHandlerToSceneDelegate,
   hasNaverUrlHandler,
 } from './urlHandler';
+import { updateNaverUrlTypes } from './urlTypes';
 
 interface NaverLoginPluginProps {
   urlScheme: string;
@@ -48,22 +49,13 @@ const modifyInfoPlist: ConfigPlugin<NaverLoginPluginProps> = (
       });
     }
 
-    if (!Array.isArray(config.modResults.CFBundleURLTypes)) {
-      config.modResults.CFBundleURLTypes = [];
-    }
-
-    const isExist = config.modResults.CFBundleURLTypes.some(
-      (item) =>
-        item.CFBundleURLName === 'naver' &&
-        item.CFBundleURLSchemes.includes(urlScheme)
+    // `modRawConfig` is what the app wrote in its own config. By now
+    // `config.ios.infoPlist` also holds the values of the last prebuild.
+    config.modResults.CFBundleURLTypes = updateNaverUrlTypes(
+      config.modResults.CFBundleURLTypes,
+      urlScheme,
+      config.modRawConfig.ios?.infoPlist?.CFBundleURLTypes
     );
-
-    if (!isExist) {
-      config.modResults.CFBundleURLTypes.push({
-        CFBundleURLName: 'naver',
-        CFBundleURLSchemes: [urlScheme],
-      });
-    }
 
     return config;
   });

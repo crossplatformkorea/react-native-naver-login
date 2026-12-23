@@ -26,6 +26,33 @@ const EXPO_SCENE_DELEGATE_REGEX =
 export const hasNaverUrlHandler = (contents: string): boolean =>
   contents.includes(NAVER_CONNECTION);
 
+/**
+ * The handlers this plugin has generated, with the scheme between the groups.
+ *
+ * They match its output to the space, so a handler the app wrote itself does
+ * not match and is left alone.
+ */
+const GENERATED_HANDLER_REGEXES = [
+  // AppDelegate, 5.1.0 and newer
+  /(\n {4}if (\w+)\.scheme == ")[^"\n]*(" \{\n {6}return NaverThirdPartyLoginConnection\.getSharedInstance\(\)\.application\(\w+, open: \2, options: \w+\)\n {4}\}\n)/,
+  // AppDelegate, before 5.1.0
+  /(if \((url)\.scheme == ")[^"\n]*("\) \{\n {8}return NaverThirdPartyLoginConnection\.getSharedInstance\(\)\.application\(app, open: url, options: options\)\n {6}\}\n)/,
+  // SceneDelegate
+  /(\n {4}if let naverContext = (\w+)\.first\(where: \{ \$0\.url\.scheme == ")[^"\n]*(" \}\) \{\n {6}NaverThirdPartyLoginConnection\.getSharedInstance\(\)\.scene\(\w+, openURLContexts: \[naverContext\]\)\n)/,
+];
+
+/** Points a handler from an earlier prebuild at the current scheme. */
+const updateGeneratedScheme = (contents: string, urlScheme: string): string =>
+  GENERATED_HANDLER_REGEXES.reduce(
+    (result, regex) =>
+      result.replace(
+        regex,
+        (_, before: string, _name: string, after: string) =>
+          `${before}${urlScheme}${after}`
+      ),
+    contents
+  );
+
 const addNaverImport = (contents: string): string => {
   if (contents.includes(NAVER_IMPORT)) {
     return contents;
@@ -64,7 +91,7 @@ export const addNaverUrlHandlerToAppDelegate = (
   urlScheme: string
 ): string => {
   if (hasNaverUrlHandler(contents)) {
-    return contents;
+    return updateGeneratedScheme(contents, urlScheme);
   }
 
   const match = APP_OPEN_URL_REGEX.exec(contents);
@@ -114,7 +141,7 @@ export const addNaverUrlHandlerToSceneDelegate = (
   urlScheme: string
 ): string => {
   if (hasNaverUrlHandler(contents)) {
-    return contents;
+    return updateGeneratedScheme(contents, urlScheme);
   }
 
   // Another plugin, or the app itself, already overrides the function.

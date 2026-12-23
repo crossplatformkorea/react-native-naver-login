@@ -8,14 +8,14 @@
   "source": "src/index",
   "scripts": {
     "example": "yarn workspace example",
-    "example53": "yarn workspace example-expo53",
+    "example-expo": "yarn workspace example-expo",
     "typecheck": "tsc --noEmit",
     "build": "rm -rf dist && tsc --project tsconfig.build.json && tsc --project ./plugin && flowgen dist/index.d.ts -o dist/index.flow.js",
     "lint": "eslint .",
     "validate": "yarn lint && yarn typecheck && yarn test",
     "prepare": "husky",
     "prepack": "yarn build",
-    "update-package": "yarn build && yarn example53 update-package ",
+    "update-package": "yarn build && yarn example-expo prebuild",
     "test": "jest"
   },
   "publishConfig": {
@@ -46,9 +46,9 @@
     "@babel/plugin-transform-react-jsx": "^7.29.7",
     "@commitlint/cli": "^21.2.1",
     "@commitlint/config-conventional": "^21.2.0",
-    "@expo/config-plugins": "^57.0.6",
-    "@react-native/babel-preset": "^0.86.2",
-    "@react-native/eslint-config": "^0.86.2",
+    "@expo/config-plugins": "^58.0.15",
+    "@react-native/babel-preset": "^0.89.1",
+    "@react-native/eslint-config": "^0.89.1",
     "@types/jest": "^30.0.0",
     "@types/react": "^19.2.18",
     "cz-conventional-changelog": "^3.3.0",
@@ -59,8 +59,8 @@
     "husky": "^9.1.7",
     "jest": "^30.4.2",
     "prettier": "^3.9.6",
-    "react": "19.2.8",
-    "react-native": "0.86.2",
+    "react": "19.3.0",
+    "react-native": "0.89.1",
     "typescript": "~5.9.3"
   },
   "config": {
@@ -91,7 +91,7 @@
   "packageManager": "yarn@4.1.1",
   "workspaces": [
     "example",
-    "example-expo53"
+    "example-expo"
   ],
   "jest": {
     "testEnvironment": "node",

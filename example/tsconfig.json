@@ -1,0 +1,16 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": {
+    "types": ["react-native"],
+    // Use the library from its source, and resolve what it imports from here,
+    // as metro.config.js does.
+    "paths": {
+      "@react-native-seoul/naver-login": [
+        "./node_modules/@react-native-seoul/naver-login/src/index"
+      ]
+    },
+    "preserveSymlinks": true
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["**/node_modules", "**/Pods"]
+}

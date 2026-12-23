@@ -101,12 +101,12 @@ export interface NaverApiError {
   message?: string;
 }
 
-const handleNaverApiResponse = async (response: Response) => {
+const handleNaverApiResponse = async (response: Response): Promise<any> => {
   if (!response.ok) {
     // 네이버가 보낸 에러 본문(resultcode, message)이 있으면 함께 전달한다.
-    const body: Partial<NaverApiError> | null = await response
+    const body = (await response
       .json()
-      .catch(() => null);
+      .catch(() => null)) as Partial<NaverApiError> | null;
 
     throw {
       timestamp: Date.now(),

@@ -1,9 +1,18 @@
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { ConfigPlugin } from '@expo/config-plugins';
 import {
   withAppDelegate,
+  withDangerousMod,
   withInfoPlist,
   WarningAggregator,
 } from '@expo/config-plugins';
+import {
+  addNaverUrlHandlerToAppDelegate,
+  addNaverUrlHandlerToSceneDelegate,
+  hasNaverUrlHandler,
+} from './urlHandler';
 
 interface NaverLoginPluginProps {
   urlScheme: string;
@@ -16,9 +25,6 @@ const NAVER_LAUNCH_SERVICE_QUERIES_SCHEMES = [
 
 const NAVER_HEADER_IMPORT_STRING =
   '#import <NaverThirdPartyLogin/NaverThirdPartyLoginConnection.h>';
-
-// const NAVER_HEADER_IMPORT_STRING_SWIFT = 'import NidThirdPartyLogin';
-const NAVER_HEADER_IMPORT_STRING_SWIFT = 'import NaverThirdPartyLogin';
 
 const createNaverLinkingString = (
   urlScheme: string
@@ -63,27 +69,15 @@ const modifyInfoPlist: ConfigPlugin<NaverLoginPluginProps> = (
   });
 };
 
-const modifyContentSwift = (contents: string, urlScheme: string) => {
-  if (!contents.includes(NAVER_HEADER_IMPORT_STRING_SWIFT)) {
-    contents = contents.replace(
-      'import Expo',
-      `import Expo
-${NAVER_HEADER_IMPORT_STRING_SWIFT}`
-    );
-  }
-  // Add URL handling for Naver login
-  if (!contents.includes('NaverThirdPartyLoginConnection.getSharedInstance')) {
-    contents = contents.replace(
-      'return super.application(app, open: url, options: options) || RCTLinkingManager.application(app, open: url, options: options)',
-      `if (url.scheme == "${urlScheme}") {
-        return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
-      }
-      return super.application(app, open: url, options: options) || RCTLinkingManager.application(app, open: url, options: options)`
-    );
-  }
-
-  return contents;
-};
+const getSceneDelegatePath = (modRequest: {
+  platformProjectRoot: string;
+  projectName?: string;
+}) =>
+  join(
+    modRequest.platformProjectRoot,
+    modRequest.projectName ?? '',
+    'SceneDelegate.swift'
+  );
 
 const modifyContents = (contents: string, urlScheme: string) => {
   if (!contents.includes(NAVER_HEADER_IMPORT_STRING)) {
@@ -118,15 +112,29 @@ const modifyAppDelegate: ConfigPlugin<NaverLoginPluginProps> = (
         config.modResults.contents,
         urlScheme
       );
-    } else {
-      config.modResults.contents = modifyContentSwift(
-        config.modResults.contents,
-        urlScheme
-      );
 
+      return config;
+    }
+
+    config.modResults.contents = addNaverUrlHandlerToAppDelegate(
+      config.modResults.contents,
+      urlScheme
+    );
+
+    const sceneDelegatePath = getSceneDelegatePath(config.modRequest);
+    // iOS hands the URL to the scene delegate of an app that has one, and never
+    // calls the function in AppDelegate then.
+    const receivingDelegate = existsSync(sceneDelegatePath)
+      ? await readFile(sceneDelegatePath, 'utf8')
+      : config.modResults.contents;
+
+    // Without a handler the prebuild still succeeds, but `login()` never
+    // settles once the Naver app returns to this one. Say so here instead.
+    if (!hasNaverUrlHandler(receivingDelegate)) {
       WarningAggregator.addWarningIOS(
-        'withNaverLogin',
-        'Swift AppDelegate is experimental.'
+        '@react-native-seoul/naver-login',
+        'Could not find where to handle the Naver callback URL, so login() will not complete after the Naver app returns to the app. Handle it in AppDelegate.swift or SceneDelegate.swift yourself.',
+        'https://github.com/crossplatformkorea/react-native-naver-login#추가-작업---ios-'
       );
     }
 
@@ -134,9 +142,39 @@ const modifyAppDelegate: ConfigPlugin<NaverLoginPluginProps> = (
   });
 };
 
+const modifySceneDelegate: ConfigPlugin<NaverLoginPluginProps> = (
+  config,
+  { urlScheme }
+) => {
+  return withDangerousMod(config, [
+    'ios',
+    async (config) => {
+      const sceneDelegatePath = getSceneDelegatePath(config.modRequest);
+
+      // Templates before Expo SDK 58 have no scene delegate.
+      if (!existsSync(sceneDelegatePath)) {
+        return config;
+      }
+
+      const contents = await readFile(sceneDelegatePath, 'utf8');
+      const newContents = addNaverUrlHandlerToSceneDelegate(
+        contents,
+        urlScheme
+      );
+
+      if (newContents !== contents) {
+        await writeFile(sceneDelegatePath, newContents);
+      }
+
+      return config;
+    },
+  ]);
+};
+
 const withNaverLogin: ConfigPlugin<NaverLoginPluginProps> = (config, props) => {
   config = modifyInfoPlist(config, props);
   config = modifyAppDelegate(config, props);
+  config = modifySceneDelegate(config, props);
 
   return config;
 };

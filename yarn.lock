@@ -3475,7 +3475,6 @@ __metadata:
     "@types/jest": "npm:^30.0.0"
     "@types/react": "npm:^19.2.18"
     cz-conventional-changelog: "npm:^3.3.0"
-    dooboolab-welcome: "npm:^1.3.2"
     eslint: "npm:^9.39.5"
     eslint-config-prettier: "npm:^10.1.8"
     eslint-plugin-prettier: "npm:^5.5.6"
@@ -6396,15 +6395,6 @@ __metadata:
   dependencies:
     esutils: "npm:^2.0.2"
   checksum: 10c0/b6416aaff1f380bf56c3b552f31fdf7a69b45689368deca72d28636f41c16bb28ec3ebc40ace97db4c1afc0ceeb8120e8492fe0046841c94c2933b2e30a7d5ac
-  languageName: node
-  linkType: hard
-
-"dooboolab-welcome@npm:^1.3.2":
-  version: 1.3.2
-  resolution: "dooboolab-welcome@npm:1.3.2"
-  bin:
-    dooboolab-welcome: bin/hello.js
-  checksum: 10c0/79914ca018bffbfb80862e872ababda9b39add38821c97df95da0bc2d975084a91dcaf4bbbe040cb2d2fb38b779281474cbbb8c6363e149e69bd66e9806bbeee
   languageName: node
   linkType: hard
 

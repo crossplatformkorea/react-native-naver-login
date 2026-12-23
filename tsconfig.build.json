@@ -9,6 +9,7 @@
   "exclude": [
     "example",
     "example-expo53",
-    "plugin"
+    "plugin",
+    "**/__tests__"
   ]
 }

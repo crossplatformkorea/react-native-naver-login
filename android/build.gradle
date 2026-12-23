@@ -26,7 +26,12 @@ def isNewArchitectureEnabled() {
 }
 
 apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android'
+// AGP 9 has Kotlin support built in and registers the `kotlin` extension itself.
+// Applying the Kotlin plugin on top of it fails with "Cannot add extension with
+// name 'kotlin'", so only apply it when nothing has registered the extension.
+if (project.extensions.findByName('kotlin') == null) {
+  apply plugin: 'kotlin-android'
+}
 
 if (isNewArchitectureEnabled()) {
   apply plugin: "com.facebook.react"
@@ -57,6 +62,7 @@ android {
   defaultConfig {
     minSdk getExtOrDefault('minSdkVersion').toInteger()
     targetSdk getExtOrDefault('targetSdkVersion').toInteger()
+    consumerProguardFiles 'consumer-rules.pro'
   }
 
   buildTypes {
@@ -73,10 +79,13 @@ android {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17
   }
+}
 
-  kotlinOptions {
-    jvmTarget = "17"
-  }
+// `kotlinOptions` only exists when the Kotlin plugin is applied. AGP's built-in
+// Kotlin takes the JVM target from `compileOptions` above.
+def kotlinOptions = android.extensions.findByName('kotlinOptions')
+if (kotlinOptions != null) {
+  kotlinOptions.jvmTarget = '17'
 }
 
 repositories {

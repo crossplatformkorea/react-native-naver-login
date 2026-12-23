@@ -95,20 +95,26 @@ export interface NaverApiError {
   status: number;
   error: string;
   path: string;
+  /** 네이버가 응답한 결과 코드 (예: `024` 인증 실패) */
+  resultcode?: string;
+  /** 네이버가 응답한 에러 메시지 */
+  message?: string;
 }
 
 const handleNaverApiResponse = async (response: Response) => {
   if (!response.ok) {
-    try {
-      throw await response.json();
-    } catch {
-      throw {
-        timestamp: Date.now(),
-        status: response.status,
-        error: `네이버 API 호출 실패 (${response.status})`,
-        path: response.url,
-      } satisfies NaverApiError;
-    }
+    // 네이버가 보낸 에러 본문(resultcode, message)이 있으면 함께 전달한다.
+    const body: Partial<NaverApiError> | null = await response
+      .json()
+      .catch(() => null);
+
+    throw {
+      timestamp: Date.now(),
+      status: response.status,
+      error: `네이버 API 호출 실패 (${response.status})`,
+      path: response.url,
+      ...body,
+    } satisfies NaverApiError;
   }
 
   return response.json();

@@ -10,6 +10,7 @@ import com.facebook.react.bridge.UiThreadUtil
 import com.navercorp.nid.NaverIdLoginSDK
 import com.navercorp.nid.oauth.NidOAuthErrorCode
 import com.navercorp.nid.oauth.NidOAuthLogin
+import com.navercorp.nid.oauth.NidOAuthLoginState
 import com.navercorp.nid.oauth.OAuthLoginCallback
 
 class RNNaverLoginModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(
@@ -53,6 +54,9 @@ class RNNaverLoginModule(reactContext: ReactApplicationContext) : ReactContextBa
     @ReactMethod
     fun login(promise: Promise) {
         UiThreadUtil.runOnUiThread {
+            // Only one login can be in flight. Settle the one this call replaces,
+            // or its promise stays pending forever.
+            loginPromise?.safeResolve(createReplacedLoginResponse())
             loginPromise = promise
             val activity = reactApplicationContext.currentActivity
             if (activity == null) {
@@ -82,6 +86,10 @@ class RNNaverLoginModule(reactContext: ReactApplicationContext) : ReactContextBa
                         }
                     },
                 )
+                // Before `initialize()` the SDK shows a toast and never calls back.
+                if (NaverIdLoginSDK.getState() == NidOAuthLoginState.NEED_INIT) {
+                    onLoginFailure("initialize() 를 먼저 호출해야 합니다")
+                }
             } catch (je: Exception) {
                 onLoginFailure(je.localizedMessage)
             }
@@ -134,6 +142,18 @@ class RNNaverLoginModule(reactContext: ReactApplicationContext) : ReactContextBa
                         putString("refreshToken", NaverIdLoginSDK.getRefreshToken())
                         putString("expiresAtUnixSecondString", NaverIdLoginSDK.getExpiresAt().toString())
                         putString("tokenType", NaverIdLoginSDK.getTokenType())
+                    },
+                )
+            }
+
+        private fun createReplacedLoginResponse() =
+            Arguments.createMap().apply {
+                putBoolean("isSuccess", false)
+                putMap(
+                    "failureResponse",
+                    Arguments.createMap().apply {
+                        putString("message", "새로운 로그인 요청으로 취소되었습니다")
+                        putBoolean("isCancel", true)
                     },
                 )
             }

@@ -11,7 +11,7 @@
   "dependencies": {
     "@react-native-seoul/naver-login": "workspace:*",
     "expo": "~53.0.20",
-    "expo-status-bar": "~2.2.3",
+    "expo-status-bar": "~58.0.6",
     "react": "19.0.0",
     "react-native": "0.79.5"
   },

@@ -21,7 +21,7 @@ class RNNaverLogin: NSObject {
   @objc
   func initialize(_ serviceUrlScheme: String, consumerKey: String, consumerSecret: String,
                   appName: String, disableNaverAppAuth: Bool) {
-    DispatchQueue.main.async { [unowned self] in
+    DispatchQueue.main.async { [self] in
       connection.serviceUrlScheme = serviceUrlScheme
       connection.consumerKey = consumerKey
       connection.consumerSecret = consumerSecret
@@ -33,7 +33,10 @@ class RNNaverLogin: NSObject {
 	
 	@objc
 	func login(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock){
-		DispatchQueue.main.async { [unowned self] in
+		DispatchQueue.main.async { [self] in
+			// Only one login can be in flight. Settle the one this call replaces,
+			// or its promise stays pending forever.
+			loginPromiseResolver?(createLoginFailureResponse(isCancel: true, additionalMessage: "새로운 로그인 요청으로 취소되었습니다"))
 			loginPromiseResolver = resolve
 			connection.delegate = self
 			connection.requestThirdPartyLogin()
@@ -42,7 +45,7 @@ class RNNaverLogin: NSObject {
 	
 	@objc
 	func logout(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-		DispatchQueue.main.async { [unowned self] in
+		DispatchQueue.main.async { [self] in
 			connection.resetToken()
 			resolve(42)
 		}
@@ -50,7 +53,7 @@ class RNNaverLogin: NSObject {
 	
 	@objc
 	func deleteToken(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
-		DispatchQueue.main.async { [unowned self] in
+		DispatchQueue.main.async { [self] in
 			deleteTokenPromiseResolver = resolve
 			deleteTokenPromiseRejector = reject
 			connection.requestDeleteToken()
@@ -67,7 +70,7 @@ extension RNNaverLogin: NaverThirdPartyLoginConnectionDelegate {
 			"successResponse": [
 				"accessToken": connection.accessToken ?? "",
 				"refreshToken": connection.refreshToken ?? "",
-				"expiresAtUnixSecondString": "\(Int(connection.accessTokenExpireDate.timeIntervalSince1970))",
+				"expiresAtUnixSecondString": "\(Int(connection.accessTokenExpireDate?.timeIntervalSince1970 ?? 0))",
 				"tokenType": connection.tokenType ?? "",
 			],
 		];
@@ -141,7 +144,9 @@ extension RNNaverLogin: NaverThirdPartyLoginConnectionDelegate {
 		let errorCode = Int(receiveType.rawValue)
 		let isCancel = errorCode == 2
 		
-		resolver(createLoginFailureResponse(isCancel: isCancel, additionalMessage: receiveTypeToMessage[errorCode]))
+		let message = receiveTypeToMessage.indices.contains(errorCode) ? receiveTypeToMessage[errorCode] : "UNKNOWNERROR"
+		
+		resolver(createLoginFailureResponse(isCancel: isCancel, additionalMessage: message))
 		loginPromiseResolver = nil
 	}
 	

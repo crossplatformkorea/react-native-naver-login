@@ -1,7 +1,7 @@
 # @react-native-seoul/naver-login
 
 [![npm version](http://img.shields.io/npm/v/@react-native-seoul/naver-login.svg)](https://npmjs.org/package/@react-native-seoul/naver-login)
-![Android SDK - 5.9.1](https://img.shields.io/badge/Android_SDK-5.9.1-2ea44f)
+![Android SDK - 5.10.0](https://img.shields.io/badge/Android_SDK-5.10.0-2ea44f)
 ![iOS SDK - 4.2.3](https://img.shields.io/badge/iOS_SDK-4.2.3-3522ff)
 
 [![downloads](http://img.shields.io/npm/dm/@react-native-seoul/naver-login.svg)](https://npmjs.org/package/@react-native-seoul/naver-login)
@@ -128,9 +128,9 @@ Info.plist에 naversearchapp 추가해도 작동이 안된다면 최대개수를
 </array>
 ```
 
-#### 3. `AppDelegate`의 `application:openURL:options` 에서 URL 핸들링 로직 추가
+#### 3. 로그인 후 돌아오는 URL 핸들링 로직 추가
 
-네이버 로그인이 성공한 후 우리앱으로 다시 돌아와 URL을 처리하기 위해 필요한 과정입니다.
+네이버 로그인이 성공한 후 우리앱으로 다시 돌아와 URL을 처리하기 위해 필요한 과정입니다. 앱에 `SceneDelegate`가 있으면 iOS는 `AppDelegate`가 아닌 `SceneDelegate`로 URL을 전달하므로, 아래에서 앱에 맞는 방법을 선택해주세요. Expo config plugin을 사용하신다면 `prebuild`가 알맞은 위치에 자동으로 추가합니다.
 
 - 다른 URL 핸들링 로직이 없는경우
 
@@ -173,6 +173,23 @@ func application(_ app: UIApplication, open url: URL, options: [UIApplication.Op
   if url.scheme == "{{ CUSTOM URL SCHEME }}" {
     return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
   }
+  return RCTLinkingManager.application(app, open: url, options: options)
+}
+```
+
+- SceneDelegate.swift 사용 시 (Expo SDK 58 템플릿 포함)
+
+```swift
+import NaverThirdPartyLogin
+
+// ExpoAppSceneDelegate를 상속한 경우입니다. 직접 만든 SceneDelegate라면 override와 super 호출을 빼주세요.
+override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+  // naver
+  if let context = URLContexts.first(where: { $0.url.scheme == "{{ CUSTOM URL SCHEME }}" }) {
+    NaverThirdPartyLoginConnection.getSharedInstance().scene(scene, openURLContexts: [context])
+    return
+  }
+  super.scene(scene, openURLContexts: URLContexts)
 }
 ```
 
@@ -180,22 +197,9 @@ func application(_ app: UIApplication, open url: URL, options: [UIApplication.Op
 
 #### 1. Proguard
 
-만약 Release build에서 R8 컴파일러를 이용해 code obfuscating을 하신다면, app/build.gradle 설정에 `minifyEnabled`이 `true`로 설정이 되어있을 것입니다.
+**별도 설정이 필요하지 않습니다.** `minifyEnabled true`로 배포하는 앱에 필요한 규칙은 [android/consumer-rules.pro](./android/consumer-rules.pro)에 있으며, AGP가 앱 빌드에 자동으로 병합합니다. 예전에 직접 추가하신 `com.navercorp.nid` 규칙은 지우셔도 됩니다.
 
-그 경우 다음과 같은 Proguard 규칙이 필요합니다.
-
-만약 그렇지 않다면 별도의 설정이 필요하지 않습니다.
-
-```text
--keep public class com.navercorp.nid.** { *; }
-```
-
-> [!NOTE]
-> 이 규칙은 확실하지 않으나 Android Native SDK 코드에서 proguard consumer rules가 정의되어있지 않아 삽입된 구문입니다.
->
-> 이것을 추가해주었음에도 난독화로 인해 에러가 나는 상황에서는 [OKHttp](https://square.github.io/okhttp/features/r8_proguard/), [Retrofit](https://github.com/square/retrofit/blob/trunk/retrofit/src/main/resources/META-INF/proguard/retrofit2.pro) 라이브러리들의 Proguard Rule들을 직접 같이 추가해주는 것을 추천드립니다.
->
-> R8 컴파일러로 안드로이드 프로젝트를 빌드하면 Okhtttp, Retrofit과 같은 라이브러리들은 내부적으로 JAR, AAR에 rule을 포함시켜두었기 때문에 문제가 되지 않아야 정상입니다.
+autolinking을 사용하지 않는 등 규칙을 직접 관리해야 한다면 위 파일의 내용을 `proguard-rules.pro`에 복사해주세요. 각 규칙이 필요한 이유는 파일의 주석에 있습니다.
 
 ### 추가 작업 - EXPO
 
@@ -222,7 +226,7 @@ func application(_ app: UIApplication, open url: URL, options: [UIApplication.Op
 - Bare workflow의 경우에는 `expo prebuild`를 이용합니다.
 - Managed Workflow의 경우에는 EAS Build 이후 `expo start --dev-client`를 이용합니다.
 
-2. (Optional) Android에서 proguard rules 등을 적용하실 경우, [Expo BuildProperties](https://docs.expo.dev/versions/latest/sdk/build-properties/) 를 참고하세요.
+2. (Optional) Android에서 코드 축소·난독화를 켜실 경우, [Expo BuildProperties](https://docs.expo.dev/versions/latest/sdk/build-properties/)의 `enableMinifyInReleaseBuilds`를 사용하세요. 필요한 규칙은 이 라이브러리가 자동으로 추가합니다.
 
 ## API
 
@@ -295,6 +299,24 @@ export interface GetProfileResponse {
     mobile_e164: string | null;
     nickname: string | null;
   };
+}
+```
+
+**NaverApiError**
+
+`getProfile`과 `getAgreement`는 네이버가 요청을 거절하면 아래 값으로 reject 됩니다.
+
+```ts
+export interface NaverApiError {
+  timestamp: number;
+  /** HTTP 상태 코드 */
+  status: number;
+  error: string;
+  path: string;
+  /** 네이버가 응답한 결과 코드 (예: `024` 인증 실패) */
+  resultcode?: string;
+  /** 네이버가 응답한 에러 메시지 */
+  message?: string;
 }
 ```
 

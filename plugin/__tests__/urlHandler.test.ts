@@ -148,4 +148,31 @@ class SceneDelegate: ExpoAppSceneDelegate {
     expect(result).toBe(contents);
     expect(hasNaverUrlHandler(result)).toBe(false);
   });
+
+  it('makes the override as accessible as a public class', () => {
+    const result = addNaverUrlHandlerToSceneDelegate(
+      `internal import Expo
+
+public class SceneDelegate: ExpoAppSceneDelegate {
+}
+`,
+      'navertest'
+    );
+
+    expect(result).toContain('  public override func scene(');
+  });
+
+  it('keeps a body written on one line apart from the handler', () => {
+    const result = addNaverUrlHandlerToAppDelegate(
+      `import Expo
+
+class AppDelegate: ExpoAppDelegate {
+  func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool { return true }
+}
+`,
+      'navertest'
+    );
+
+    expect(result).toMatch(/\}\n return true \}/);
+  });
 });

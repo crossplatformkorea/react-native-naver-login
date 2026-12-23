@@ -21,7 +21,7 @@ const SCENE_OPEN_URL_REGEX =
   /func\s+scene\s*\(\s*_\s+(\w+)\s*:\s*UIScene\s*,\s*openURLContexts(?:\s+(\w+))?\s*:[^()]*\)[^{]*\{/;
 
 const EXPO_SCENE_DELEGATE_REGEX =
-  /class\s+\w+\s*:\s*[^{]*\bExpoAppSceneDelegate\b[^{]*\{/;
+  /(?:\b(public|open)\s+(?:final\s+)?)?class\s+\w+\s*:\s*[^{]*\bExpoAppSceneDelegate\b[^{]*\{/;
 
 export const hasNaverUrlHandler = (contents: string): boolean =>
   contents.includes(NAVER_CONNECTION);
@@ -47,7 +47,10 @@ const insertAfter = (
 ): string => {
   const offset = match.index + match[0].length;
 
-  return `${contents.slice(0, offset)}\n${insertion}${contents.slice(offset)}`;
+  const rest = contents.slice(offset);
+
+  // Keep the body of a function written on one line off the inserted line.
+  return `${contents.slice(0, offset)}\n${insertion}${/^\s*\n/.test(rest) ? '' : '\n'}${rest}`;
 };
 
 /**
@@ -135,11 +138,14 @@ export const addNaverUrlHandlerToSceneDelegate = (
     return contents;
   }
 
+  // Swift wants an override to be as accessible as its class.
+  const access = sceneDelegate[1] ? 'public ' : '';
+
   return addNaverImport(
     insertAfter(
       contents,
       sceneDelegate,
-      `  override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+      `  ${access}override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
 ${createSceneHandler('scene', 'URLContexts', urlScheme)}
     super.scene(scene, openURLContexts: URLContexts)
   }

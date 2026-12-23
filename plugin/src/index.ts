@@ -122,13 +122,15 @@ const modifyAppDelegate: ConfigPlugin<NaverLoginPluginProps> = (
     );
 
     const sceneDelegatePath = getSceneDelegatePath(config.modRequest);
-    const isHandledByScene =
-      existsSync(sceneDelegatePath) &&
-      hasNaverUrlHandler(await readFile(sceneDelegatePath, 'utf8'));
+    // iOS hands the URL to the scene delegate of an app that has one, and never
+    // calls the function in AppDelegate then.
+    const receivingDelegate = existsSync(sceneDelegatePath)
+      ? await readFile(sceneDelegatePath, 'utf8')
+      : config.modResults.contents;
 
     // Without a handler the prebuild still succeeds, but `login()` never
     // settles once the Naver app returns to this one. Say so here instead.
-    if (!isHandledByScene && !hasNaverUrlHandler(config.modResults.contents)) {
+    if (!hasNaverUrlHandler(receivingDelegate)) {
       WarningAggregator.addWarningIOS(
         '@react-native-seoul/naver-login',
         'Could not find where to handle the Naver callback URL, so login() will not complete after the Naver app returns to the app. Handle it in AppDelegate.swift or SceneDelegate.swift yourself.',

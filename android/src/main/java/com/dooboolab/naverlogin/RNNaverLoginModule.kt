@@ -10,6 +10,7 @@ import com.facebook.react.bridge.UiThreadUtil
 import com.navercorp.nid.NaverIdLoginSDK
 import com.navercorp.nid.oauth.NidOAuthErrorCode
 import com.navercorp.nid.oauth.NidOAuthLogin
+import com.navercorp.nid.oauth.NidOAuthLoginState
 import com.navercorp.nid.oauth.OAuthLoginCallback
 
 class RNNaverLoginModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(
@@ -85,6 +86,10 @@ class RNNaverLoginModule(reactContext: ReactApplicationContext) : ReactContextBa
                         }
                     },
                 )
+                // Before `initialize()` the SDK shows a toast and never calls back.
+                if (NaverIdLoginSDK.getState() == NidOAuthLoginState.NEED_INIT) {
+                    onLoginFailure("initialize() 를 먼저 호출해야 합니다")
+                }
             } catch (je: Exception) {
                 onLoginFailure(je.localizedMessage)
             }

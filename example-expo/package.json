@@ -1,0 +1,25 @@
+{
+  "name": "example-expo",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "prebuild": "expo prebuild --clean",
+    "lint": "cd .. && yarn eslint example-expo",
+    "typecheck": "yarn run -T tsc --noEmit"
+  },
+  "dependencies": {
+    "@react-native-seoul/naver-login": "workspace:*",
+    "expo": "~58.1.5",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.7",
+    "@types/react": "~19.3.0"
+  }
+}

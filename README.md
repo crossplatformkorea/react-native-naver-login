@@ -187,6 +187,8 @@ override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURL
   // naver
   if let context = URLContexts.first(where: { $0.url.scheme == "{{ CUSTOM URL SCHEME }}" }) {
     NaverThirdPartyLoginConnection.getSharedInstance().scene(scene, openURLContexts: [context])
+    let others = URLContexts.filter { $0 != context }
+    if !others.isEmpty { super.scene(scene, openURLContexts: others) }
     return
   }
   super.scene(scene, openURLContexts: URLContexts)

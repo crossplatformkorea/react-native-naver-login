@@ -102,6 +102,44 @@ class SceneDelegate: ExpoAppSceneDelegate {
     expect(addNaverUrlHandlerToSceneDelegate(once, 'navertest')).toBe(once);
   });
 
+  it.each([
+    ['an import with a comment', 'internal import Expo // app entry'],
+    ['a delegate that only imports UIKit', 'import UIKit'],
+  ])('imports the SDK in %s', (_, importLine) => {
+    const result = addNaverUrlHandlerToSceneDelegate(
+      `${importLine}
+
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+  }
+}
+`,
+      'navertest'
+    );
+
+    expect(
+      result.startsWith(`import NaverThirdPartyLogin\n${importLine}\n`)
+    ).toBe(true);
+    expect(hasNaverUrlHandler(result)).toBe(true);
+  });
+
+  it('extends a function whose parameter has no name of its own', () => {
+    const result = addNaverUrlHandlerToSceneDelegate(
+      `internal import Expo
+
+class SceneDelegate: ExpoAppSceneDelegate {
+  override func scene(_ scene: UIScene, openURLContexts: Set<UIOpenURLContext>) {
+    super.scene(scene, openURLContexts: openURLContexts)
+  }
+}
+`,
+      'navertest'
+    );
+
+    expect(count(result, 'func scene(')).toBe(1);
+    expect(result).toContain('= openURLContexts.first(where:');
+  });
+
   it('does not touch a delegate it cannot extend, so the plugin can warn', () => {
     const contents =
       'class SceneDelegate: UIResponder, UIWindowSceneDelegate {\n}\n';

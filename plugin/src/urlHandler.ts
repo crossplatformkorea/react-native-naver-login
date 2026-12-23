@@ -18,7 +18,7 @@ const APP_OPEN_URL_REGEX =
 
 // `func scene(_ scene: UIScene, openURLContexts URLContexts: Set<...>) {`
 const SCENE_OPEN_URL_REGEX =
-  /func\s+scene\s*\(\s*_\s+(\w+)\s*:\s*UIScene\s*,\s*openURLContexts\s+(\w+)\s*:[^()]*\)[^{]*\{/;
+  /func\s+scene\s*\(\s*_\s+(\w+)\s*:\s*UIScene\s*,\s*openURLContexts(?:\s+(\w+))?\s*:[^()]*\)[^{]*\{/;
 
 const EXPO_SCENE_DELEGATE_REGEX =
   /class\s+\w+\s*:\s*[^{]*\bExpoAppSceneDelegate\b[^{]*\{/;
@@ -26,13 +26,19 @@ const EXPO_SCENE_DELEGATE_REGEX =
 export const hasNaverUrlHandler = (contents: string): boolean =>
   contents.includes(NAVER_CONNECTION);
 
-const addNaverImport = (contents: string): string =>
-  contents.includes(NAVER_IMPORT)
-    ? contents
-    : contents.replace(
+const addNaverImport = (contents: string): string => {
+  if (contents.includes(NAVER_IMPORT)) {
+    return contents;
+  }
+
+  // A delegate the app wrote itself may not import Expo on a line of its own.
+  return EXPO_IMPORT_REGEX.test(contents)
+    ? contents.replace(
         EXPO_IMPORT_REGEX,
         (expoImport) => `${expoImport}\n${NAVER_IMPORT}`
-      );
+      )
+    : `${NAVER_IMPORT}\n${contents}`;
+};
 
 const insertAfter = (
   contents: string,
@@ -112,11 +118,13 @@ export const addNaverUrlHandlerToSceneDelegate = (
   const existing = SCENE_OPEN_URL_REGEX.exec(contents);
 
   if (existing) {
+    const [, scene, urlContexts = 'openURLContexts'] = existing;
+
     return addNaverImport(
       insertAfter(
         contents,
         existing,
-        createSceneHandler(existing[1]!, existing[2]!, urlScheme)
+        createSceneHandler(scene!, urlContexts, urlScheme)
       )
     );
   }

@@ -39,7 +39,7 @@ These wait for the maintainer, written up as a proposal while the rounds go on:
 2. Read `README.md` and `CONTRIBUTING.md`.
 3. List the open PRs and issues, so no round redoes work in flight.
 4. Open the log, `tmp/loop-enhance/log.md` in the main checkout (Git ignores it;
-   `git worktree list` shows the main checkout first). Read what earlier runs
+   `git worktree list` shows the main checkout first; update an old `main` there). Read what earlier runs
    tried, left for later and asked, and the maintainer's answers.
 
 Write to the log after every step, so an interrupted run resumes from it: branch
@@ -62,7 +62,8 @@ time.
 | 7 | Developer who tests their app | TypeScript and Flow types against real answers, optional fields, mocking the module in Jest, both architectures |
 | 8 | Contributor and maintainer | Set up both example apps from `CONTRIBUTING.md`, then take five leads others left behind, open issues first |
 
-Pack with `yarn install && npm pack`, which builds first. No round signs in with a real
+Pack with `yarn install && npm pack --pack-destination <temporary folder>`, which builds
+first. No round signs in with a real
 account. Drive rounds 3 to 5 as far as the example apps
 get without one, and the rest through the native code and tests; write down where it
 stopped. That part is unverified.
@@ -105,7 +106,8 @@ gh issue list --state closed --search 'reason:"not planned"'
 4. **Fix the cause**, worst first. Ask which rule let it happen and look for the
    same fault everywhere else: every method, iOS and Android, the config plugin and the setup by hand. react-native-kakao-login often has the same fault: name it in the report. Fix them together, and change the
    guide with the code.
-5. **Prove it.** Repeat the step that failed. A code fix has a test that fails on
+5. **Prove it.** Repeat the step that failed, on what you just built and not on an
+   older package or server. A code fix has a test that fails on
    the old code. Run the checks below that cover the touched paths.
 6. **Teach it.** A fault no check caught gets a test or an audit. A request the
    maintainer had to repeat gets a rule in `CONTRIBUTING.md`. A limit that still stands
@@ -173,11 +175,11 @@ Stop when the requested rounds were played. If the last one changed something,
 play that person once more on what it touched. A round blocked by a missing device
 or account counts only for the part that ran.
 
-1. Run every check above over the branch.
-2. Have a fresh reviewer, a subagent where the host has one, read the final diff
+1. Correct this file where a round showed a wrong or missing step, and commit it.
+2. Run every check above over the branch.
+3. Have a fresh reviewer, a subagent where the host has one, read the final diff
    without your reasons and list every behavior and fact it changes, removes or
    narrows. Take back each one the log cannot justify.
-3. Correct this file where a round showed a wrong or missing step, and commit it.
 4. Stop the servers, simulators and browser tabs you started, and remove temporary
    folders, but keep the log. With no commits, remove the worktree if you made one,
    then delete the branch; a checkout you switched goes back to `main`. Otherwise

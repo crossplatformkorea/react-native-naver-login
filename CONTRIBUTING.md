@@ -84,13 +84,7 @@ Our pre-commit hooks verify that the linter pass when committing.
 
 ### Publishing to npm
 
-We use [release-it](https://github.com/release-it/release-it) to make it easier to publish new versions. It handles common tasks like bumping version based on semver, creating tags and releases etc.
-
-To publish new versions, run the following:
-
-```sh
-yarn release
-```
+Maintainers bump `version` in `package.json` in a pull request. After the merge they create a GitHub release whose tag is that version without a `v`, such as `5.1.2`. The [publish-package](.github/workflows/ci-deploy.yml) workflow then publishes it to npm.
 
 ### Scripts
 

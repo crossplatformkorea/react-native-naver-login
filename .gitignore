@@ -106,3 +106,6 @@ android/keystores/debug.keystore
 lib/
 
 package.tgz
+
+# Notes of the loop-enhance skill
+/tmp/

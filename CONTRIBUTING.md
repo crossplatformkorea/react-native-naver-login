@@ -84,7 +84,7 @@ Our pre-commit hooks verify that the linter pass when committing.
 
 ### Publishing to npm
 
-Maintainers bump `version` in `package.json` in a pull request. After the merge they create a GitHub release whose tag is that version without a `v`, such as `5.1.2`. The [publish-package](.github/workflows/ci-deploy.yml) workflow then publishes it to npm.
+Maintainers bump `version` in `package.json` in a pull request. After the merge they create a GitHub release whose tag is that version without a `v`, such as `5.1.2`, and publish it at once: a release saved as a draft first does not start the workflow. The [publish-package](.github/workflows/ci-deploy.yml) workflow then publishes it to npm.
 
 ### Scripts
 

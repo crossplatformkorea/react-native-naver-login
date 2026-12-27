@@ -14,7 +14,7 @@ PODS:
   - hermes-engine (260318099.0.9):
     - hermes-engine/Pre-built (= 260318099.0.9)
   - hermes-engine/Pre-built (260318099.0.9)
-  - naveridlogin-sdk-ios (4.2.3)
+  - NidThirdPartyLogin (5.2.1)
   - RCT-Folly (2024.11.18.00):
     - RCT-Folly/Default (= 2024.11.18.00)
     - ReactNativeDependencies
@@ -2068,9 +2068,9 @@ PODS:
     - React-perflogger (= 0.89.1)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.89.1)
-  - RNNaverLogin (5.1.1):
+  - RNNaverLogin (6.0.0):
     - hermes-engine
-    - naveridlogin-sdk-ios (= 4.2.3)
+    - NidThirdPartyLogin (= 5.2.1)
     - RCTRequired
     - RCTTypeSafety
     - React-bridging
@@ -2191,7 +2191,7 @@ DEPENDENCIES:
 
 SPEC REPOS:
   trunk:
-    - naveridlogin-sdk-ios
+    - NidThirdPartyLogin
 
 EXTERNAL SOURCES:
   boost:
@@ -2380,7 +2380,7 @@ SPEC CHECKSUMS:
   fmt: ba0886e864ebb21d14c98b2e12e164b8002f5b93
   glog: 3cf7cb46f743c4bc758ae3e6d9c15bd1b4cfd6d4
   hermes-engine: 319297c29f3f1ae72ab9c015de2a23b212be4cc2
-  naveridlogin-sdk-ios: d9d46d02119d303023d7000cd5963864d5bb89e5
+  NidThirdPartyLogin: d6c2d0e04ab1486ec34482a9d0af8ac3112cacdc
   RCT-Folly: 82921e585c0400eda46fac1068297aa9dfb035e4
   RCTDeprecation: 962d9c091b971b897a2fce6952a0f2402ee2f7ec
   RCTRequired: b470ddbc0b75c79c51a66393569c09c67d43a1b9
@@ -2459,7 +2459,7 @@ SPEC CHECKSUMS:
   ReactCodegen: 3195167b342ece4e9fb59faba3d5d0075e3b3474
   ReactCommon: 08a74d480097e3f7e21006b77f4c6d37b1f73e57
   ReactNativeDependencies: 890532ff89b1599792ad71429ec6a2b4f47a5907
-  RNNaverLogin: 93bfe5776123e28a1bd4bcd8c06209bb3f45b01e
+  RNNaverLogin: 62d472f7cab49d80bd526f9a3eae231e38ce4bcd
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 

@@ -12,6 +12,8 @@ import {
   addNaverUrlHandlerToAppDelegate,
   addNaverUrlHandlerToSceneDelegate,
   hasNaverUrlHandler,
+  migrateOldNaverSdk,
+  usesOldNaverSdk,
 } from './urlHandler';
 import { updateNaverUrlTypes } from './urlTypes';
 
@@ -24,13 +26,12 @@ const NAVER_LAUNCH_SERVICE_QUERIES_SCHEMES = [
   'naversearchthirdlogin',
 ];
 
-const NAVER_HEADER_IMPORT_STRING =
-  '#import <NaverThirdPartyLogin/NaverThirdPartyLoginConnection.h>';
+const NAVER_HEADER_IMPORT_STRING = '#import <RNNaverLogin/RNNaverLogin.h>';
 
 const createNaverLinkingString = (
   urlScheme: string
 ) => `if ([url.scheme isEqualToString:@"${urlScheme}"]) {
-    return [[NaverThirdPartyLoginConnection getSharedInstance] application:application openURL:url options:options];
+    return [RNNaverLogin handleOpenUrl:url];
   }`;
 
 const modifyInfoPlist: ConfigPlugin<NaverLoginPluginProps> = (
@@ -72,6 +73,8 @@ const getSceneDelegatePath = (modRequest: {
   );
 
 const modifyContents = (contents: string, urlScheme: string) => {
+  contents = migrateOldNaverSdk(contents);
+
   if (!contents.includes(NAVER_HEADER_IMPORT_STRING)) {
     contents = contents.replace(
       '#import <React/RCTLinkingManager.h>',
@@ -119,6 +122,15 @@ const modifyAppDelegate: ConfigPlugin<NaverLoginPluginProps> = (
     const receivingDelegate = existsSync(sceneDelegatePath)
       ? await readFile(sceneDelegatePath, 'utf8')
       : config.modResults.contents;
+
+    if ([config.modResults.contents, receivingDelegate].some(usesOldNaverSdk)) {
+      WarningAggregator.addWarningIOS(
+        '@react-native-seoul/naver-login',
+        'AppDelegate.swift or SceneDelegate.swift uses NaverThirdPartyLogin, which this library no longer installs, so the iOS build will fail. Use `import RNNaverLogin` and `RNNaverLogin.handleOpen(url)` instead.',
+        'https://github.com/crossplatformkorea/react-native-naver-login#추가-작업---ios-'
+      );
+      return config;
+    }
 
     // Without a handler the prebuild still succeeds, but `login()` never
     // settles once the Naver app returns to this one. Say so here instead.

@@ -362,6 +362,20 @@ class SceneDelegate: ExpoAppSceneDelegate {
     expect(usesOldNaverSdk(result)).toBe(false);
   });
 
+  it('adds the import when the old one was in a bridging header', () => {
+    const result = addNaverUrlHandlerToAppDelegate(
+      `import Expo
+
+  if url.scheme == "own" {
+    return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+  }
+`,
+      'new'
+    );
+
+    expect(result.startsWith('import Expo\nimport RNNaverLogin\n')).toBe(true);
+  });
+
   it('leaves other uses alone, so the plugin can warn', () => {
     const contents = `import NaverThirdPartyLogin
 

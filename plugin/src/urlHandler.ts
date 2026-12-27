@@ -140,7 +140,7 @@ export const addNaverUrlHandlerToAppDelegate = (
   contents = migrateOldNaverSdk(contents);
 
   if (hasNaverUrlHandler(contents)) {
-    return updateGeneratedScheme(contents, urlScheme);
+    return addNaverImport(updateGeneratedScheme(contents, urlScheme));
   }
 
   const match = APP_OPEN_URL_REGEX.exec(contents);
@@ -192,7 +192,7 @@ export const addNaverUrlHandlerToSceneDelegate = (
   contents = migrateOldNaverSdk(contents);
 
   if (hasNaverUrlHandler(contents)) {
-    return updateGeneratedScheme(contents, urlScheme);
+    return addNaverImport(updateGeneratedScheme(contents, urlScheme));
   }
 
   // Another plugin, or the app itself, already overrides the function.

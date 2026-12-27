@@ -97,6 +97,21 @@ ${NAVER_HEADER_IMPORT_STRING}`
   return contents;
 };
 
+/** Warns when a file still needs the SDK from before 6.0.0. */
+const warnAboutOldNaverSdk = (...files: string[]): boolean => {
+  const isUsed = files.some(usesOldNaverSdk);
+
+  if (isUsed) {
+    WarningAggregator.addWarningIOS(
+      '@react-native-seoul/naver-login',
+      'AppDelegate or SceneDelegate uses NaverThirdPartyLogin, which this library no longer installs, so the iOS build will fail. Use RNNaverLogin instead.',
+      'https://github.com/crossplatformkorea/react-native-naver-login#추가-작업---ios-'
+    );
+  }
+
+  return isUsed;
+};
+
 const modifyAppDelegate: ConfigPlugin<NaverLoginPluginProps> = (
   config,
   { urlScheme }
@@ -107,6 +122,7 @@ const modifyAppDelegate: ConfigPlugin<NaverLoginPluginProps> = (
         config.modResults.contents,
         urlScheme
       );
+      warnAboutOldNaverSdk(config.modResults.contents);
 
       return config;
     }
@@ -123,12 +139,7 @@ const modifyAppDelegate: ConfigPlugin<NaverLoginPluginProps> = (
       ? await readFile(sceneDelegatePath, 'utf8')
       : config.modResults.contents;
 
-    if ([config.modResults.contents, receivingDelegate].some(usesOldNaverSdk)) {
-      WarningAggregator.addWarningIOS(
-        '@react-native-seoul/naver-login',
-        'AppDelegate.swift or SceneDelegate.swift uses NaverThirdPartyLogin, which this library no longer installs, so the iOS build will fail. Use `import RNNaverLogin` and `RNNaverLogin.handleOpen(url)` instead.',
-        'https://github.com/crossplatformkorea/react-native-naver-login#추가-작업---ios-'
-      );
+    if (warnAboutOldNaverSdk(config.modResults.contents, receivingDelegate)) {
       return config;
     }
 

@@ -1,5 +1,7 @@
 import Foundation
 import NidThirdPartyLogin
+import Security
+import UIKit
 
 // CocoaPods exposes React's types through the bridging header instead.
 #if SWIFT_PACKAGE
@@ -22,17 +24,34 @@ class RNNaverLogin: NSObject {
 	private static var isHandlingCancel = false
 	
 	private var loginPromiseResolver: RCTPromiseResolveBlock? = nil
-	/// The login whose answer the resolver gets.
-	private var currentLoginId = 0
-	private var lastLoginId = 0
-	/// The logins the SDK has not answered. It never answers one that the user
-	/// left in the Naver app, so these are not all still on the screen.
-	private var openLoginIds: Set<Int> = []
+	/// Whether a login is open that the SDK is going to answer.
+	private var isLoginOpen = false
+	private var isBrowserLogin = false
+	private var disableNaverAppAuth = false
 	
 	/// The calls that wait for the one delete request in flight.
 	private var pendingDeletes: [(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock)] = []
 	
 	private static let notInitializedMessage = "initialize() 를 먼저 호출해야 합니다"
+	
+	override init() {
+		super.init()
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(didEnterBackground),
+			name: UIApplication.didEnterBackgroundNotification,
+			object: nil
+		)
+	}
+	
+	/// The user may come back from the Naver app without an answer, and the SDK
+	/// does not tell. The in-app browser stays open and always answers.
+	@objc
+	private func didEnterBackground() {
+		if !isBrowserLogin {
+			isLoginOpen = false
+		}
+	}
 	
 	@objc
 	static func requiresMainQueueSetup() -> Bool {
@@ -55,7 +74,7 @@ class RNNaverLogin: NSObject {
 	@objc
 	func initialize(_ serviceUrlScheme: String, consumerKey: String, consumerSecret: String,
 	                appName: String, disableNaverAppAuth: Bool) {
-		DispatchQueue.main.async {
+		DispatchQueue.main.async { [self] in
 			// The SDK keeps the values of its first `initialize` until the app
 			// restarts, so do not spend that on values that cannot work.
 			guard ![serviceUrlScheme, consumerKey, consumerSecret].contains(where: { $0.isEmpty }) else { return }
@@ -68,13 +87,14 @@ class RNNaverLogin: NSObject {
 				urlScheme: serviceUrlScheme
 			)
 			RNNaverLogin.isInitialized = true
+			self.disableNaverAppAuth = disableNaverAppAuth
 		}
 	}
 	
 	@objc
 	func login(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
 		DispatchQueue.main.async { [self] in
-			// Only one login can be in flight. Settle the one this call replaces,
+			// Only one call can wait for a login. Settle the one this call replaces,
 			// or its promise stays pending forever.
 			settleLogin(createLoginFailureResponse(isCancel: true, message: "새로운 로그인 요청으로 취소되었습니다"))
 			
@@ -85,27 +105,25 @@ class RNNaverLogin: NSObject {
 			
 			loginPromiseResolver = resolve
 			
-			let previousId = currentLoginId
-			lastLoginId += 1
-			let id = lastLoginId
-			currentLoginId = id
-			openLoginIds.insert(id)
+			// After a double tap the sign-in window of the first call is still there.
+			// Take over its answer. The SDK keeps the state of one login only, so a
+			// second request would make it reject the first one.
+			guard !isLoginOpen else { return }
+			
+			isLoginOpen = true
+			isBrowserLogin = disableNaverAppAuth || !RNNaverLogin.isNaverAppInstalled
 			
 			NidOAuth.shared.requestLogin { [weak self] result in
 				guard let self else { return }
-				self.openLoginIds.remove(id)
-				guard id == self.currentLoginId else { return }
-				
-				// The sign-in window of the previous login is in the way, as after a
-				// double tap. The user goes on in that one, so wait for its answer.
-				if case .failure(.clientError(.presentationAnchorNotFound)) = result,
-				   self.openLoginIds.contains(previousId) {
-					self.currentLoginId = previousId
-					return
-				}
+				self.isLoginOpen = false
 				self.settleLogin(self.createLoginResponse(result))
 			}
 		}
+	}
+	
+	/// The SDK chooses between the Naver app and the browser with the same check.
+	private static var isNaverAppInstalled: Bool {
+		return UIApplication.shared.canOpenURL(URL(string: "\(Constant.naverAppThirdLoginScheme)://")!)
 	}
 	
 	@objc
@@ -113,6 +131,10 @@ class RNNaverLogin: NSObject {
 		DispatchQueue.main.async {
 			if RNNaverLogin.isInitialized {
 				NidOAuth.shared.logout()
+			} else {
+				// The SDK cannot do it yet. Without this the next login would sign the
+				// same user in again without asking.
+				RNNaverLogin.removeStoredTokens()
 			}
 			resolve(42)
 		}
@@ -146,6 +168,13 @@ class RNNaverLogin: NSObject {
 				self?.settleDeletes(result)
 			}
 		}
+	}
+	
+	private static func removeStoredTokens() {
+		SecItemDelete([
+			kSecClass: kSecClassGenericPassword,
+			kSecAttrService: Constant.keychainServiceName,
+		] as CFDictionary)
 	}
 	
 	/// Takes the waiting call out before settling it, so it does not settle twice.

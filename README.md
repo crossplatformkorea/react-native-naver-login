@@ -36,7 +36,7 @@ yarn add @react-native-seoul/naver-login
 ### RN version >= `0.60`
 
 - Auto Linking 이 적용됩니다.
-- iOS 15.0 이상과 Xcode 16 이상이 필요합니다.
+- iOS 15.0 이상과 Xcode 16.3 이상이 필요합니다.
 - CocoaPods를 사용하는 앱은 추가로 pod 설치가 필요합니다.
 
 ```shell
@@ -51,7 +51,7 @@ React Native의 Swift Package Manager(SwiftPM) 연동을 사용하는 앱도 지
 npx react-native spm add --deintegrate
 ```
 
-네이버 iOS SDK는 두 방식 모두 5.x를 사용합니다. 6.0.0부터는 SDK가 `refreshToken`을 제공하지 않아 `login()`의 응답을 유지할 수 없습니다.
+네이버 iOS SDK는 두 방식 모두 5.x를 사용합니다. 네이버 SDK 6.0.0은 `refreshToken`을 제공하지 않아 `login()`의 응답을 유지할 수 없습니다.
 
 ### 5.x에서 6.0.0으로 업그레이드
 
@@ -152,7 +152,7 @@ Info.plist에 naversearchapp 추가해도 작동이 안된다면 최대개수를
 
 #### 3. 로그인 후 돌아오는 URL 핸들링 로직 추가
 
-네이버 로그인이 성공한 후 우리앱으로 다시 돌아와 URL을 처리하기 위해 필요한 과정입니다. 앱에 `SceneDelegate`가 있으면 iOS는 `AppDelegate`가 아닌 `SceneDelegate`로 URL을 전달하므로, 아래에서 앱에 맞는 방법을 선택해주세요. Expo config plugin을 사용하신다면 `prebuild`가 알맞은 위치에 자동으로 추가하고, `urlScheme`을 바꾸면 이전에 추가한 값을 교체합니다. 직접 작성하신 핸들러는 변경하지 않습니다.
+네이버 로그인이 성공한 후 우리앱으로 다시 돌아와 URL을 처리하기 위해 필요한 과정입니다. 앱에 `SceneDelegate`가 있으면 iOS는 `AppDelegate`가 아닌 `SceneDelegate`로 URL을 전달하므로, 아래에서 앱에 맞는 방법을 선택해주세요. Expo config plugin을 사용하신다면 `prebuild`가 알맞은 위치에 자동으로 추가하고, `urlScheme`을 바꾸면 이전에 추가한 값을 교체합니다. 직접 작성하신 핸들러는 이전 SDK(`NaverThirdPartyLogin`)를 호출하는 코드가 아니면 변경하지 않습니다.
 
 - 다른 URL 핸들링 로직이 없는경우
 

@@ -1,70 +1,119 @@
 import Foundation
-import NaverThirdPartyLogin
+import NidThirdPartyLogin
 
+// CocoaPods exposes React's types through the bridging header instead.
+#if SWIFT_PACKAGE
+import React
+#endif
+
+// `@usableFromInline` keeps the class symbol in optimized builds. Under SwiftPM
+// the Objective-C code that needs it is in another target. Do not use `public`:
+// apps would then see this class next to the one RNNaverLogin.h declares.
+//
+// All state is used on the main queue only.
+@usableFromInline
 @objc(RNNaverLogin)
 class RNNaverLogin: NSObject {
-	private var connection: NaverThirdPartyLoginConnection {
-		get {
-			return NaverThirdPartyLoginConnection.getSharedInstance()
-		}
-	}
+	/// `NidOAuth.shared` crashes the app when it is used before its
+	/// `initialize`. It outlives this module when JavaScript reloads.
+	private static var isInitialized = false
+	
+	/// Whether the URL being handled says that the user cancelled.
+	private static var isHandlingCancel = false
 	
 	private var loginPromiseResolver: RCTPromiseResolveBlock? = nil
+	/// The login whose answer the resolver gets.
+	private var currentLoginId = 0
+	private var lastLoginId = 0
+	/// The logins the SDK has not answered. It never answers one that the user
+	/// left in the Naver app, so these are not all still on the screen.
+	private var openLoginIds: Set<Int> = []
 	
-	/// The calls that wait for the one delete request in flight. Main queue only,
-	/// like `loginPromiseResolver`.
+	/// The calls that wait for the one delete request in flight.
 	private var pendingDeletes: [(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock)] = []
-	/// Tells the timeout of an earlier delete request from the current one.
-	private var deleteRequestId = 0
-	
-	/// The SDK ends every request after 3 seconds, and reports nothing when a
-	/// delete request ends that way. Two more seconds let a real answer arrive.
-	private static let deleteTimeout: TimeInterval = 5
 	
 	private static let notInitializedMessage = "initialize() 를 먼저 호출해야 합니다"
 	
 	@objc
-	static func requiresMainQueueSetup() -> Bool{
-		return false;
+	static func requiresMainQueueSetup() -> Bool {
+		return false
 	}
-  
-  @objc
-  func initialize(_ serviceUrlScheme: String, consumerKey: String, consumerSecret: String,
-                  appName: String, disableNaverAppAuth: Bool) {
-    DispatchQueue.main.async { [self] in
-      connection.serviceUrlScheme = serviceUrlScheme
-      connection.consumerKey = consumerKey
-      connection.consumerSecret = consumerSecret
-      connection.appName = appName
-      connection.isNaverAppOauthEnable = disableNaverAppAuth ? false : true
-      connection.isInAppOauthEnable = true
-    }
-  }
+	
+	@objc(handleOpenUrl:)
+	static func handleOpenUrl(_ url: URL) -> Bool {
+		// The SDK reports a cancel in the Naver app as an unknown error. It only
+		// tells them apart, by these two values, since 6.0.0.
+		let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+		isHandlingCancel = query.contains {
+			($0.name == "code" && $0.value == "2") || ($0.name == "error_detail" && $0.value == "access_denied")
+		}
+		defer { isHandlingCancel = false }
+		
+		return NidOAuth.shared.handleURL(url)
+	}
 	
 	@objc
-	func login(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock){
+	func initialize(_ serviceUrlScheme: String, consumerKey: String, consumerSecret: String,
+	                appName: String, disableNaverAppAuth: Bool) {
+		DispatchQueue.main.async {
+			// The SDK keeps the values of its first `initialize` until the app
+			// restarts, so do not spend that on values that cannot work.
+			guard ![serviceUrlScheme, consumerKey, consumerSecret].contains(where: { $0.isEmpty }) else { return }
+			
+			NidOAuth.shared.setLoginBehavior(disableNaverAppAuth ? .inAppBrowser : .appPreferredWithInAppBrowserFallback)
+			NidOAuth.shared.initialize(
+				appName: appName,
+				clientId: consumerKey,
+				clientSecret: consumerSecret,
+				urlScheme: serviceUrlScheme
+			)
+			RNNaverLogin.isInitialized = true
+		}
+	}
+	
+	@objc
+	func login(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
 		DispatchQueue.main.async { [self] in
 			// Only one login can be in flight. Settle the one this call replaces,
 			// or its promise stays pending forever.
-			loginPromiseResolver?(createLoginFailureResponse(isCancel: true, additionalMessage: "새로운 로그인 요청으로 취소되었습니다"))
-			loginPromiseResolver = nil
+			settleLogin(createLoginFailureResponse(isCancel: true, message: "새로운 로그인 요청으로 취소되었습니다"))
 			
-			// The SDK reports this through the URL scheme, which is not set yet then.
-			guard isInitialized, !isEmpty(connection.serviceUrlScheme) else {
-				resolve(createLoginFailureResponse(isCancel: false, additionalMessage: RNNaverLogin.notInitializedMessage))
+			guard RNNaverLogin.isInitialized else {
+				resolve(createLoginFailureResponse(isCancel: false, message: RNNaverLogin.notInitializedMessage))
 				return
 			}
 			
 			loginPromiseResolver = resolve
-			connection.delegate = self
-			connection.requestThirdPartyLogin()
+			
+			let previousId = currentLoginId
+			lastLoginId += 1
+			let id = lastLoginId
+			currentLoginId = id
+			openLoginIds.insert(id)
+			
+			NidOAuth.shared.requestLogin { [weak self] result in
+				guard let self else { return }
+				self.openLoginIds.remove(id)
+				guard id == self.currentLoginId else { return }
+				
+				// The sign-in window of the previous login is in the way, as after a
+				// double tap. The user goes on in that one, so wait for its answer.
+				if case .failure(.clientError(.presentationAnchorNotFound)) = result,
+				   self.openLoginIds.contains(previousId) {
+					self.currentLoginId = previousId
+					return
+				}
+				self.settleLogin(self.createLoginResponse(result))
+			}
 		}
 	}
 	
 	@objc
 	func logout(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-		DispatchQueue.main.async { [self] in
-			connection.resetToken()
+		DispatchQueue.main.async {
+			if RNNaverLogin.isInitialized {
+				NidOAuth.shared.logout()
+			}
 			resolve(42)
 		}
 	}
@@ -72,201 +121,95 @@ class RNNaverLogin: NSObject {
 	@objc
 	func deleteToken(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
 		DispatchQueue.main.async { [self] in
-			guard isInitialized else {
+			guard RNNaverLogin.isInitialized else {
 				reject(RNNaverLogin.notInitializedMessage, RNNaverLogin.notInitializedMessage, nil)
 				return
 			}
 			
-			// The SDK runs one request at a time. A second call asks for the same
-			// thing, so it gets the answer of the first.
-			pendingDeletes.append((resolve, reject))
-			guard pendingDeletes.count == 1 else { return }
-			
-			let token = connection.accessToken
-			guard !isEmpty(token) else {
-				rejectDeletes("삭제할 토큰이 없습니다. 먼저 로그인해야 합니다")
+			// The SDK reports success when there is nothing to delete.
+			guard let token = NidOAuth.shared.accessToken?.tokenString else {
+				let message = "삭제할 토큰이 없습니다. 먼저 로그인해야 합니다"
+				reject(message, message, nil)
 				return
 			}
 			
-			deleteRequestId += 1
-			let requestId = deleteRequestId
-			DispatchQueue.main.asyncAfter(deadline: .now() + RNNaverLogin.deleteTimeout) { [weak self] in
-				guard let self = self, requestId == self.deleteRequestId, !self.pendingDeletes.isEmpty else { return }
-				
-				// The SDK has normally cleared the token by now. Make sure of it, as
-				// Android does on failure, but keep the token of a newer login.
-				if self.connection.accessToken == token {
-					self.connection.resetToken()
-				}
-				self.rejectDeletes("네이버 서버에서 응답을 받지 못했습니다. 기기의 토큰은 삭제되었지만 연동 해제는 확인되지 않았습니다")
-			}
+			// A second call asks for the same thing, so it gets the answer of the first.
+			pendingDeletes.append((resolve, reject))
+			guard pendingDeletes.count == 1 else { return }
 			
-			// `login()` may not have run since the app started.
-			connection.delegate = self
-			connection.requestDeleteToken()
+			NidOAuth.shared.disconnect { [weak self] result in
+				// The SDK keeps the token when this fails. Remove it, as Android does,
+				// but keep the token of a newer login.
+				if case .failure = result, NidOAuth.shared.accessToken?.tokenString == token {
+					NidOAuth.shared.logout()
+				}
+				self?.settleDeletes(result)
+			}
 		}
 	}
 	
-	private var isInitialized: Bool {
-		return !isEmpty(connection.consumerKey) && !isEmpty(connection.consumerSecret)
+	/// Takes the waiting call out before settling it, so it does not settle twice.
+	private func settleLogin(_ response: [String: Any]) {
+		let resolver = loginPromiseResolver
+		loginPromiseResolver = nil
+		resolver?(response)
 	}
 	
-	private func isEmpty(_ value: String?) -> Bool {
-		return value?.isEmpty ?? true
+	private func settleDeletes(_ result: Result<Void, NidError>) {
+		let deletes = pendingDeletes
+		pendingDeletes = []
+		
+		switch result {
+		case .success:
+			deletes.forEach { $0.resolve(42) }
+		case .failure(let error):
+			// Not with `error` itself, for the reason `isNetworkError` gives.
+			let message = isNetworkError(error)
+				? "네이버 서버에서 응답을 받지 못했습니다. 기기의 토큰은 삭제되었지만 연동 해제는 확인되지 않았습니다"
+				: error.localizedDescription
+			deletes.forEach { $0.reject(message, message, nil) }
+		}
 	}
 	
-	/// Takes the waiting calls out before settling them, so none settles twice.
-	private func takePendingDeletes() -> [(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock)] {
-		defer { pendingDeletes = [] }
-		return pendingDeletes
+	private func createLoginResponse(_ result: Result<LoginResult, NidError>) -> [String: Any] {
+		switch result {
+		case .success(let login):
+			return [
+				"isSuccess": true,
+				"successResponse": [
+					"accessToken": login.accessToken.tokenString,
+					"refreshToken": login.refreshToken.tokenString,
+					"expiresAtUnixSecondString": "\(Int(login.accessToken.expiresAt.timeIntervalSince1970))",
+					// The SDK does not pass this on. It is the only type Naver issues.
+					"tokenType": "bearer",
+				],
+			]
+		case .failure(.clientError(.canceledByUser)):
+			return createLoginFailureResponse(isCancel: true, message: "CANCELBYUSER")
+		case .failure where RNNaverLogin.isHandlingCancel:
+			return createLoginFailureResponse(isCancel: true, message: "CANCELBYUSER")
+		case .failure(let error):
+			return createLoginFailureResponse(
+				isCancel: false,
+				message: isNetworkError(error) ? "NETWORKERROR" : error.localizedDescription
+			)
+		}
 	}
 	
-	private func rejectDeletes(_ message: String, _ error: Error? = nil) {
-		takePendingDeletes().forEach { $0.reject(message, message, error) }
+	/// The SDK describes these with everything it has, which can include the
+	/// answer of the token server. Apps show and log the message, so leave it out.
+	private func isNetworkError(_ error: NidError) -> Bool {
+		if case .serverError(.networkError) = error { return true }
+		return false
 	}
 	
-	/// Never called, but it has to exist. When a token request fails on the
-	/// network, the SDK reports it (as `NETWORKERROR`) only if its delegate
-	/// responds to this selector. Otherwise `login()` would never settle.
-	@objc(loginFailWithErrorCode:)
-	func loginFail(withErrorCode errorCode: Int32) {}
-}
-
-extension RNNaverLogin: NaverThirdPartyLoginConnectionDelegate {
-	private func createLoginSuccessResponse() -> [String: Any] {
-		return [
-			"isSuccess": true,
-			"successResponse": [
-				"accessToken": connection.accessToken ?? "",
-				"refreshToken": connection.refreshToken ?? "",
-				"expiresAtUnixSecondString": "\(Int(connection.accessTokenExpireDate?.timeIntervalSince1970 ?? 0))",
-				"tokenType": connection.tokenType ?? "",
-			],
-		];
-	}
-	
-	private func createLoginFailureResponse(isCancel: Bool, additionalMessage: String?) -> [String: Any] {
+	private func createLoginFailureResponse(isCancel: Bool, message: String) -> [String: Any] {
 		return [
 			"isSuccess": false,
 			"failureResponse": [
 				"isCancel": isCancel,
-				"message": additionalMessage ?? "알 수 없는 에러입니다",
+				"message": message,
 			],
-		];
-	}
-	
-	// Login Success
-	func oauth20ConnectionDidFinishRequestACTokenWithAuthCode() {
-		guard let resolver = loginPromiseResolver else { return }
-		debugE("oauth20ConnectionDidFinishRequestACTokenWithAuthCode")
-		
-		resolver(createLoginSuccessResponse())
-		loginPromiseResolver = nil
-	}
-	// Login Success
-	func oauth20ConnectionDidFinishRequestACTokenWithRefreshToken() {
-		guard let resolver = loginPromiseResolver else { return }
-		debugE("oauth20ConnectionDidFinishRequestACTokenWithRefreshToken")
-		
-		resolver(createLoginSuccessResponse())
-		loginPromiseResolver = nil
-	}
-	
-	/* THIRDPARTYLOGIN_RECEIVE_TYPE
-	 SUCCESS = 0,
-	 PARAMETERNOTSET = 1,
-	 CANCELBYUSER = 2,
-	 NAVERAPPNOTINSTALLED = 3 ,
-	 NAVERAPPVERSIONINVALID = 4,
-	 OAUTHMETHODNOTSET = 5,
-	 INVALIDREQUEST = 6,
-	 CLIENTNETWORKPROBLEM = 7,
-	 UNAUTHORIZEDCLIENT = 8,
-	 UNSUPPORTEDRESPONSETYPE = 9,
-	 NETWORKERROR = 10,
-	 UNKNOWNERROR = 11
-	 */
-	
-	private var receiveTypeToMessage: [String] {
-		get {
-			return [
-				"SUCCESS",
-				"PARAMETERNOTSET",
-				"CANCELBYUSER",
-				"NAVERAPPNOTINSTALLED",
-				"NAVERAPPVERSIONINVALID",
-				"OAUTHMETHODNOTSET",
-				"INVALIDREQUEST",
-				"CLIENTNETWORKPROBLEM",
-				"UNAUTHORIZEDCLIENT",
-				"UNSUPPORTEDRESPONSETYPE",
-				"NETWORKERROR",
-				"UNKNOWNERROR",
-			]
-		}
-	}
-	
-	func oauth20Connection(_ oauthConnection: NaverThirdPartyLoginConnection!, didFailAuthorizationWithReceive receiveType: THIRDPARTYLOGIN_RECEIVE_TYPE) {
-		debugE("oauth20Connection didFailAuthorizationWithReceive")
-		
-		let errorCode = Int(receiveType.rawValue)
-		let isCancel = errorCode == 2
-		
-		let message = receiveTypeToMessage.indices.contains(errorCode) ? receiveTypeToMessage[errorCode] : "UNKNOWNERROR"
-		
-		// The two codes a delete request can fail with: PARAMETERNOTSET and
-		// CLIENTNETWORKPROBLEM. The rest come from a login.
-		if !pendingDeletes.isEmpty && (errorCode == 1 || errorCode == 7) {
-			rejectDeletes(message)
-			return
-		}
-		
-		guard let resolver = loginPromiseResolver else { return }
-		
-		resolver(createLoginFailureResponse(isCancel: isCancel, additionalMessage: message))
-		loginPromiseResolver = nil
-	}
-	
-	
-	// General Error handling
-	func oauth20Connection(_ oauthConnection: NaverThirdPartyLoginConnection!, didFailWithError error: Error!) {
-		debugE("oauth20Connection didFailWithError \(error.localizedDescription)")
-		
-		// Requests run one at a time, so this is the answer to the delete request
-		// even when a login screen is open.
-		if !pendingDeletes.isEmpty {
-			rejectDeletes(error.localizedDescription, error)
-			return
-		}
-		
-		guard let resolver = loginPromiseResolver else { return }
-		
-		// TODO I can't sure this is correct
-		let isCancel = error.localizedDescription.contains("access_denied")
-		
-		resolver(createLoginFailureResponse(isCancel: isCancel, additionalMessage: error.localizedDescription))
-		loginPromiseResolver = nil
-	}
-	
-	// Delete token success
-	func oauth20ConnectionDidFinishDeleteToken() {
-		debugE("oauth20ConnectionDidFinishDeleteToken")
-		
-		takePendingDeletes().forEach { $0.resolve(42) }
+		]
 	}
 }
-
-fileprivate func debugE(_ msg: Any...){
-#if DEBUG
-	if msg.count == 0{
-		print("🧩",msg,"🧩")
-	}else{
-		var msgs = ""
-		for i in msg{
-			msgs += "\(i) "
-		}
-		print("🧩",msgs,"🧩")
-	}
-#endif
-}
-

@@ -1,6 +1,6 @@
 {
   "name": "@react-native-seoul/naver-login",
-  "version": "5.1.1",
+  "version": "6.0.0",
   "description": "React Native Module for Naver Login",
   "main": "dist/index",
   "types": "dist/index.d.ts",
@@ -77,6 +77,7 @@
     "app.plugin.js",
     "plugin/build",
     "*.podspec",
+    "Package.swift",
     "!ios/build",
     "!android/build",
     "!android/gradle",
@@ -88,6 +89,9 @@
     "!**/__mocks__",
     "!**/.*"
   ],
+  "swiftpmConfig": {
+    "name": "RNNaverLogin"
+  },
   "packageManager": "yarn@4.1.1",
   "workspaces": [
     "example",

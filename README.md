@@ -2,7 +2,7 @@
 
 [![npm version](http://img.shields.io/npm/v/@react-native-seoul/naver-login.svg)](https://npmjs.org/package/@react-native-seoul/naver-login)
 ![Android SDK - 5.10.0](https://img.shields.io/badge/Android_SDK-5.10.0-2ea44f)
-![iOS SDK - 4.2.3](https://img.shields.io/badge/iOS_SDK-4.2.3-3522ff)
+![iOS SDK - 5.2.1](https://img.shields.io/badge/iOS_SDK-5.2.1-3522ff)
 
 [![downloads](http://img.shields.io/npm/dm/@react-native-seoul/naver-login.svg)](https://npmjs.org/package/@react-native-seoul/naver-login)
 [![license](http://img.shields.io/npm/l/@react-native-seoul/naver-login.svg)](https://npmjs.org/package/@react-native-seoul/naver-login)
@@ -36,11 +36,31 @@ yarn add @react-native-seoul/naver-login
 ### RN version >= `0.60`
 
 - Auto Linking 이 적용됩니다.
-- iOS의 경우 추가적으로 Cocoapods 설치가 필요합니다.
+- iOS 15.0 이상과 Xcode 16 이상이 필요합니다.
+- CocoaPods를 사용하는 앱은 추가로 pod 설치가 필요합니다.
 
 ```shell
 cd ios && pod install
 ```
+
+#### Swift Package Manager
+
+React Native의 Swift Package Manager(SwiftPM) 연동을 사용하는 앱도 지원합니다. React Native 0.88 이상이 필요하며, 설치 후 `pod install` 없이 `yarn ios`로 빌드하면 됩니다. Xcode에서 바로 빌드하면 첫 빌드가 `Build again` 오류로 멈출 수 있으며, 이때는 한 번 더 빌드하면 됩니다. 기존 CocoaPods 앱은 아래 명령어로 전환할 수 있습니다.
+
+```shell
+npx react-native spm add --deintegrate
+```
+
+네이버 iOS SDK는 두 방식 모두 5.x를 사용합니다. 6.0.0부터는 SDK가 `refreshToken`을 제공하지 않아 `login()`의 응답을 유지할 수 없습니다.
+
+### 5.x에서 6.0.0으로 업그레이드
+
+iOS의 네이버 SDK가 지원이 끝난 `NaverThirdPartyLogin`에서 [`NidThirdPartyLogin`](https://github.com/naver/naveridlogin-sdk-ios-swift)으로 바뀌었습니다. JavaScript API와 Android는 그대로입니다.
+
+- iOS 최소 버전이 15.0으로 올라갑니다.
+- `AppDelegate`나 `SceneDelegate`에서 `NaverThirdPartyLoginConnection`을 사용하고 있다면 [아래](#3-로그인-후-돌아오는-url-핸들링-로직-추가)의 `RNNaverLogin`으로 바꿔주세요. Expo config plugin을 사용하는 앱은 `npx expo prebuild`를 다시 실행하면 바뀝니다.
+- 이전 SDK가 기기에 저장한 토큰은 이어지지 않습니다. 업데이트 후 `deleteToken`을 사용하려면 다시 로그인해야 합니다.
+- `initialize`는 앱을 실행한 뒤 첫 호출의 키와 URL Scheme만 적용됩니다. 값을 바꾸려면 앱을 다시 시작해야 합니다.
 
 ### RN version < `0.60`
 
@@ -135,12 +155,12 @@ Info.plist에 naversearchapp 추가해도 작동이 안된다면 최대개수를
 - 다른 URL 핸들링 로직이 없는경우
 
 ```objc
-#import <NaverThirdPartyLogin/NaverThirdPartyLoginConnection.h>
+#import <RNNaverLogin/RNNaverLogin.h>
 ...
 - (BOOL)application:(UIApplication *)application
             openURL:(NSURL *)url
             options:(NSDictionary<UIApplicationOpenURLOptionsKey,id> *)options {
-   return [[NaverThirdPartyLoginConnection getSharedInstance] application:application openURL:url options:options];
+  return [RNNaverLogin handleOpenUrl:url];
 }
 ```
 
@@ -152,7 +172,7 @@ Info.plist에 naversearchapp 추가해도 작동이 안된다면 최대개수를
             options:(NSDictionary<UIApplicationOpenURLOptionsKey,id> *)options {
   // naver
   if ([url.scheme isEqualToString:@"{{ CUSTOM URL SCHEME }}"]) {
-    return [[NaverThirdPartyLoginConnection getSharedInstance] application:application openURL:url options:options];
+    return [RNNaverLogin handleOpenUrl:url];
   }
 
   // kakao
@@ -166,12 +186,12 @@ Info.plist에 naversearchapp 추가해도 작동이 안된다면 최대개수를
 - AppDelegate.swift 사용 시
 
 ```swift
-import NaverThirdPartyLogin
+import RNNaverLogin
 
 func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
   // naver
   if url.scheme == "{{ CUSTOM URL SCHEME }}" {
-    return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+    return RNNaverLogin.handleOpen(url)
   }
   return RCTLinkingManager.application(app, open: url, options: options)
 }
@@ -180,13 +200,13 @@ func application(_ app: UIApplication, open url: URL, options: [UIApplication.Op
 - SceneDelegate.swift 사용 시 (Expo SDK 58 템플릿 포함)
 
 ```swift
-import NaverThirdPartyLogin
+import RNNaverLogin
 
 // ExpoAppSceneDelegate를 상속한 경우입니다. 직접 만든 SceneDelegate라면 override와 super 호출을 빼주세요.
 override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
   // naver
   if let context = URLContexts.first(where: { $0.url.scheme == "{{ CUSTOM URL SCHEME }}" }) {
-    NaverThirdPartyLoginConnection.getSharedInstance().scene(scene, openURLContexts: [context])
+    RNNaverLogin.handleOpen(context.url)
     let others = URLContexts.filter { $0 != context }
     if !others.isEmpty { super.scene(scene, openURLContexts: others) }
     return
@@ -241,7 +261,7 @@ autolinking을 사용하지 않는 등 규칙을 직접 관리해야 한다면 �
 | logout       |                        |         `Promise<void>`         | 로그아웃                         |
 | deleteToken  |                        |         `Promise<void>`         | 네이버 계정 연동 해제            |
 
-> `deleteToken`은 네이버 서버가 연동 해제에 성공했다고 응답한 경우에만 resolve됩니다. `initialize`를 호출하지 않았거나 로그인되어 있지 않은 경우, 서버에 연결하지 못한 경우에는 reject됩니다. 연결에 실패해도 기기에 저장된 토큰은 SDK가 삭제하므로, 다시 시도하려면 먼저 로그인해야 합니다. iOS SDK는 연결 실패를 알려주지 않아 5초 뒤에 reject됩니다.
+> `deleteToken`은 네이버 서버가 연동 해제에 성공했다고 응답한 경우에만 resolve됩니다. `initialize`를 호출하지 않았거나 로그인되어 있지 않은 경우, 서버에 연결하지 못한 경우에는 reject됩니다. 연결에 실패해도 기기에 저장된 토큰은 삭제되므로, 다시 시도하려면 먼저 로그인해야 합니다.
 
 ### Type
 

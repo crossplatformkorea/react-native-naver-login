@@ -4,6 +4,8 @@ import {
   addNaverUrlHandlerToAppDelegate,
   addNaverUrlHandlerToSceneDelegate,
   hasNaverUrlHandler,
+  migrateOldNaverSdk,
+  usesOldNaverSdk,
 } from '../src/urlHandler';
 
 /** Files copied verbatim from `expo-template-bare-minimum` of each SDK. */
@@ -22,9 +24,9 @@ describe('AppDelegate', () => {
         'navertest'
       );
 
-      expect(result).toMatch(/import Expo\nimport NaverThirdPartyLogin\n/);
+      expect(result).toMatch(/import Expo\nimport RNNaverLogin\n/);
       expect(result.slice(result.indexOf('open url: URL'))).toMatch(
-        /-> Bool \{\n {4}if url\.scheme == "navertest" \{\n {6}return NaverThirdPartyLoginConnection\.getSharedInstance\(\)\.application\(app, open: url, options: options\)\n {4}\}\n {4}return super/
+        /-> Bool \{\n {4}if url\.scheme == "navertest" \{\n {6}return RNNaverLogin\.handleOpen\(url\)\n {4}\}\n {4}return super/
       );
     }
   );
@@ -55,13 +57,13 @@ describe('SceneDelegate', () => {
     );
 
     expect(result).toBe(`internal import Expo
-import NaverThirdPartyLogin
+import RNNaverLogin
 
 @objc(SceneDelegate)
 class SceneDelegate: ExpoAppSceneDelegate {
   override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
     if let naverContext = URLContexts.first(where: { $0.url.scheme == "navertest" }) {
-      NaverThirdPartyLoginConnection.getSharedInstance().scene(scene, openURLContexts: [naverContext])
+      RNNaverLogin.handleOpen(naverContext.url)
       let otherContexts = URLContexts.filter { $0 != naverContext }
       if !otherContexts.isEmpty { self.scene(scene, openURLContexts: otherContexts) }
       return
@@ -88,7 +90,7 @@ class SceneDelegate: ExpoAppSceneDelegate {
 
     expect(count(result, 'openURLContexts contexts:')).toBe(1);
     expect(result).toContain('= contexts.first(where:');
-    expect(result.indexOf('getSharedInstance')).toBeLessThan(
+    expect(result.indexOf('RNNaverLogin.handleOpen')).toBeLessThan(
       result.indexOf('super.scene(')
     );
   });
@@ -117,9 +119,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       'navertest'
     );
 
-    expect(
-      result.startsWith(`import NaverThirdPartyLogin\n${importLine}\n`)
-    ).toBe(true);
+    expect(result.startsWith(`import RNNaverLogin\n${importLine}\n`)).toBe(
+      true
+    );
     expect(hasNaverUrlHandler(result)).toBe(true);
   });
 
@@ -203,7 +205,7 @@ describe('a changed scheme', () => {
   it('replaces the one a version before 5.1.0 wrote', () => {
     const before510 = (scheme: string) =>
       `import Expo
-import NaverThirdPartyLogin
+import RNNaverLogin
 
 class AppDelegate: ExpoAppDelegate {
   public override func application(
@@ -212,7 +214,7 @@ class AppDelegate: ExpoAppDelegate {
     options: [UIApplication.OpenURLOptionsKey: Any] = [:]
   ) -> Bool {
     if (url.scheme == "${scheme}") {
-        return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+        return RNNaverLogin.handleOpen(url)
       }
       return super.application(app, open: url, options: options) || RCTLinkingManager.application(app, open: url, options: options)
   }
@@ -228,19 +230,19 @@ class AppDelegate: ExpoAppDelegate {
     [
       'the README one',
       `  if url.scheme == "own" {
-    return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+    return RNNaverLogin.handleOpen(url)
   }`,
     ],
     [
       'one with more in it',
       `    if url.scheme == "own" {
       track(url)
-      return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+      return RNNaverLogin.handleOpen(url)
     }`,
     ],
   ])('leaves a handler the app wrote alone: %s', (_, handler) => {
     const contents = `import Expo
-import NaverThirdPartyLogin
+import RNNaverLogin
 
 class AppDelegate: ExpoAppDelegate {
   func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
@@ -254,12 +256,12 @@ ${handler}
   });
 
   it('leaves the README scene handler alone', () => {
-    const contents = `import NaverThirdPartyLogin
+    const contents = `import RNNaverLogin
 
 class SceneDelegate: ExpoAppSceneDelegate {
   override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
     if let context = URLContexts.first(where: { $0.url.scheme == "own" }) {
-      NaverThirdPartyLoginConnection.getSharedInstance().scene(scene, openURLContexts: [context])
+      RNNaverLogin.handleOpen(context.url)
       return
     }
   }
@@ -267,5 +269,106 @@ class SceneDelegate: ExpoAppSceneDelegate {
 `;
 
     expect(addNaverUrlHandlerToSceneDelegate(contents, 'new')).toBe(contents);
+  });
+});
+
+describe('the SDK from before 6.0.0', () => {
+  /** What versions 5.1.0 to 5.1.1 of this plugin wrote. */
+  const oldAppDelegate = (scheme: string) =>
+    fixture('AppDelegate.sdk57.swift')
+      .replace('import Expo\n', 'import Expo\nimport NaverThirdPartyLogin\n')
+      .replace(
+        /(open url: URL[^{]*\{\n)/,
+        `$1    if url.scheme == "${scheme}" {
+      return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+    }
+`
+      );
+
+  const oldSceneDelegate = (scheme: string) => `internal import Expo
+import NaverThirdPartyLogin
+
+@objc(SceneDelegate)
+class SceneDelegate: ExpoAppSceneDelegate {
+  override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    if let naverContext = URLContexts.first(where: { $0.url.scheme == "${scheme}" }) {
+      NaverThirdPartyLoginConnection.getSharedInstance().scene(scene, openURLContexts: [naverContext])
+      let otherContexts = URLContexts.filter { $0 != naverContext }
+      if !otherContexts.isEmpty { self.scene(scene, openURLContexts: otherContexts) }
+      return
+    }
+    super.scene(scene, openURLContexts: URLContexts)
+  }
+
+  // Extension point for config plugins.
+}
+`;
+
+  it.each(['navertest', 'new'])(
+    'turns an earlier prebuild into what a clean one gives, scheme %s',
+    (scheme) => {
+      expect(
+        addNaverUrlHandlerToAppDelegate(oldAppDelegate('navertest'), scheme)
+      ).toBe(
+        addNaverUrlHandlerToAppDelegate(
+          fixture('AppDelegate.sdk57.swift'),
+          scheme
+        )
+      );
+      expect(
+        addNaverUrlHandlerToSceneDelegate(oldSceneDelegate('navertest'), scheme)
+      ).toBe(
+        addNaverUrlHandlerToSceneDelegate(
+          fixture('SceneDelegate.sdk58.swift'),
+          scheme
+        )
+      );
+    }
+  );
+
+  it('replaces the Objective-C handler', () => {
+    expect(
+      migrateOldNaverSdk(`#import <NaverThirdPartyLogin/NaverThirdPartyLoginConnection.h>
+  if ([url.scheme isEqualToString:@"navertest"]) {
+    return [[NaverThirdPartyLoginConnection getSharedInstance] application:application openURL:url options:options];
+  }
+`)
+    ).toBe(`#import <RNNaverLogin/RNNaverLogin.h>
+  if ([url.scheme isEqualToString:@"navertest"]) {
+    return [RNNaverLogin handleOpenUrl:url];
+  }
+`);
+  });
+
+  it('keeps the rest of a handler the app wrote', () => {
+    const result = addNaverUrlHandlerToAppDelegate(
+      `import NaverThirdPartyLogin
+
+  if url.scheme == "own" {
+    track(url)
+    return NaverThirdPartyLoginConnection.getSharedInstance().application(app, open: url, options: options)
+  }
+`,
+      'new'
+    );
+
+    expect(result).toBe(`import RNNaverLogin
+
+  if url.scheme == "own" {
+    track(url)
+    return RNNaverLogin.handleOpen(url)
+  }
+`);
+    expect(usesOldNaverSdk(result)).toBe(false);
+  });
+
+  it('leaves other uses alone, so the plugin can warn', () => {
+    const contents = `import NaverThirdPartyLogin
+
+let connection = NaverThirdPartyLoginConnection.getSharedInstance()
+`;
+
+    expect(migrateOldNaverSdk(contents)).toBe(contents);
+    expect(usesOldNaverSdk(contents)).toBe(true);
   });
 });

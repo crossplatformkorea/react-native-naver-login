@@ -1,7 +1,7 @@
-import NaverThirdPartyLogin
 import React
 import React_RCTAppDelegate
 import ReactAppDependencyProvider
+import RNNaverLogin
 import UIKit
 
 class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate {
@@ -40,7 +40,7 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
     // Naver comes back here after the login.
     if let context = URLContexts.first(where: { $0.url.scheme == "navertest" }) {
-      NaverThirdPartyLoginConnection.getSharedInstance().scene(scene, openURLContexts: [context])
+      RNNaverLogin.handleOpen(context.url)
       return
     }
 

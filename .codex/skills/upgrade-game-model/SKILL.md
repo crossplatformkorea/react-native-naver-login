@@ -50,7 +50,7 @@ summary or memory is not a source.
 | What | Declared in |
 | --- | --- |
 | Naver Android SDK | `android/gradle.properties`, the badge in `README.md` |
-| Naver iOS SDK | `RNNaverLogin.podspec`, the badge in `README.md` |
+| Naver iOS SDK | `RNNaverLogin.podspec`, `Package.swift`, the badge in `README.md` |
 | React Native, Kotlin, Gradle, minimum platforms | `package.json`, `android/build.gradle`, `example` |
 | Expo SDK and config plugins | `package.json`, `plugin`, `example-expo` |
 | TypeScript, Flow, ESLint, Jest | `package.json` |

@@ -149,9 +149,11 @@ vendor prove it wrong, and name it in the report.
 
 Decided already, so do not "repair" these:
 
-- `deleteToken` resolves only when Naver's server confirms it, and rejects after five
-  seconds on iOS, because that SDK does not report a failed connection.
-- Issue 228, signing in as somebody else after signing out, is a limit of Naver's iOS SDK.
+- `deleteToken` resolves only when Naver's server confirms it, and removes the local token
+  either way.
+- Issue 228, signing in as somebody else after signing out: the iOS SDK shares the browser's
+  cookies and has no setting for it. Its `reauthenticate` could help, but that is a new
+  public function, so it is the maintainer's decision.
 - An Info.plist entry or handler written by hand in the plugin's exact text was looked at
   and stays.
 - The `activesupport` alert, and the red "Dependabot Updates" runs it causes, wait for a

@@ -11,12 +11,14 @@ Pod::Spec.new do |s|
   s.license      = package["license"]
   s.authors      = package["author"]
 
-  s.platform     = :ios, "9.0"
+  s.platform     = :ios, "15.0"
   s.source       = { :git => "https://github.com/crossplatformkorea/react-native-naver-login.git", :tag => "main" }
 
   s.source_files = "ios/**/*.{h,m,mm,swift}"
 
-  s.dependency 'naveridlogin-sdk-ios', '4.2.3'
+  # The last version Naver publishes to the CocoaPods trunk. Package.swift allows
+  # later 5.x versions; see there why not 6.0.0.
+  s.dependency 'NidThirdPartyLogin', '5.2.1'
 
   # Use install_modules_dependencies helper to install the dependencies if React Native version >=0.71.0.
   # See https://github.com/facebook/react-native/blob/febf6b7f33fdb4904669f99d795eba4c0f95d7bf/scripts/cocoapods/new_architecture.rb#L79.

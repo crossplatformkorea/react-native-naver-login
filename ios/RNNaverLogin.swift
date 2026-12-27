@@ -23,9 +23,17 @@ class RNNaverLogin: NSObject {
 	/// Whether the URL being handled says that the user cancelled.
 	private static var isHandlingCancel = false
 	
-	private var loginPromiseResolver: RCTPromiseResolveBlock? = nil
-	/// When the login began that the SDK has not answered yet.
-	private static var loginStartedAt: Date?
+	/// The call that waits for a login. Static, like the login in the SDK, so the
+	/// answer also arrives after JavaScript reloads.
+	private static var loginPromiseResolver: RCTPromiseResolveBlock?
+	
+	/// Until when a new call waits for the open login instead of starting another.
+	/// The SDK may never answer, for example when its window is gone.
+	private static var joinDeadline: Date?
+	/// Long enough for a double tap.
+	private static let windowJoinTime: TimeInterval = 2
+	/// The timeout of a request to the token server, which always ends.
+	private static let requestJoinTime: TimeInterval = 60
 	
 	/// The calls that wait for the one delete request in flight.
 	private var pendingDeletes: [(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock)] = []
@@ -46,14 +54,13 @@ class RNNaverLogin: NSObject {
 	/// does not tell.
 	@objc
 	private func didEnterBackground() {
-		RNNaverLogin.loginStartedAt = nil
+		RNNaverLogin.joinDeadline = nil
 	}
 	
-	/// Whether a login has just begun, or a system prompt of it covers the app.
-	/// A later one may never be answered, so do not wait for it.
-	private static var isLoginStarting: Bool {
-		guard let loginStartedAt else { return false }
-		return Date().timeIntervalSince(loginStartedAt) < 2 || UIApplication.shared.applicationState != .active
+	private static var canJoinLogin: Bool {
+		guard let joinDeadline else { return false }
+		// While a system prompt of the login covers the app, it is not active.
+		return Date() < joinDeadline || UIApplication.shared.applicationState != .active
 	}
 	
 	@objc
@@ -74,7 +81,7 @@ class RNNaverLogin: NSObject {
 		let isHandled = NidOAuth.shared.handleURL(url)
 		if isHandled && query.contains(where: { $0.name == "authCode" }) {
 			// The SDK now requests the token.
-			loginStartedAt = Date()
+			joinDeadline = Date() + requestJoinTime
 		}
 		return isHandled
 	}
@@ -103,29 +110,30 @@ class RNNaverLogin: NSObject {
 	
 	@objc
 	func login(_ resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-		DispatchQueue.main.async { [self] in
+		DispatchQueue.main.async {
 			// Only one call can wait for a login. Settle the one this call replaces,
 			// or its promise stays pending forever.
-			settleLogin(createLoginFailureResponse(isCancel: true, message: "새로운 로그인 요청으로 취소되었습니다"))
+			RNNaverLogin.settleLogin(RNNaverLogin.createLoginFailureResponse(isCancel: true, message: "새로운 로그인 요청으로 취소되었습니다"))
 			
 			guard RNNaverLogin.isInitialized else {
-				resolve(createLoginFailureResponse(isCancel: false, message: RNNaverLogin.notInitializedMessage))
+				resolve(RNNaverLogin.createLoginFailureResponse(isCancel: false, message: RNNaverLogin.notInitializedMessage))
 				return
 			}
 			
-			loginPromiseResolver = resolve
+			RNNaverLogin.loginPromiseResolver = resolve
 			
 			// After a double tap the sign-in window of the first call is still there.
 			// Take over its answer. The SDK keeps the state of one login only, so a
 			// second request would make it reject the first one.
-			guard !RNNaverLogin.isLoginStarting else { return }
+			guard !RNNaverLogin.canJoinLogin else { return }
 			
-			RNNaverLogin.loginStartedAt = Date()
+			// With a refresh token the SDK asks the server first.
+			let hasRefreshToken = NidOAuth.shared.refreshToken != nil
+			RNNaverLogin.joinDeadline = Date() + (hasRefreshToken ? RNNaverLogin.requestJoinTime : RNNaverLogin.windowJoinTime)
 			
-			NidOAuth.shared.requestLogin { [weak self] result in
-				RNNaverLogin.loginStartedAt = nil
-				guard let self else { return }
-				self.settleLogin(self.createLoginResponse(result))
+			NidOAuth.shared.requestLogin { result in
+				RNNaverLogin.joinDeadline = nil
+				RNNaverLogin.settleLogin(RNNaverLogin.createLoginResponse(result))
 			}
 		}
 	}
@@ -182,7 +190,7 @@ class RNNaverLogin: NSObject {
 	}
 	
 	/// Takes the waiting call out before settling it, so it does not settle twice.
-	private func settleLogin(_ response: [String: Any]) {
+	private static func settleLogin(_ response: [String: Any]) {
 		let resolver = loginPromiseResolver
 		loginPromiseResolver = nil
 		resolver?(response)
@@ -197,14 +205,14 @@ class RNNaverLogin: NSObject {
 			deletes.forEach { $0.resolve(42) }
 		case .failure(let error):
 			// Not with `error` itself, for the reason `isNetworkError` gives.
-			let message = isNetworkError(error)
+			let message = RNNaverLogin.isNetworkError(error)
 				? "네이버 서버에서 응답을 받지 못했습니다. 기기의 토큰은 삭제되었지만 연동 해제는 확인되지 않았습니다"
 				: error.localizedDescription
 			deletes.forEach { $0.reject(message, message, nil) }
 		}
 	}
 	
-	private func createLoginResponse(_ result: Result<LoginResult, NidError>) -> [String: Any] {
+	private static func createLoginResponse(_ result: Result<LoginResult, NidError>) -> [String: Any] {
 		switch result {
 		case .success(let login):
 			return [
@@ -219,7 +227,7 @@ class RNNaverLogin: NSObject {
 			]
 		case .failure(.clientError(.canceledByUser)):
 			return createLoginFailureResponse(isCancel: true, message: "CANCELBYUSER")
-		case .failure where RNNaverLogin.isHandlingCancel:
+		case .failure where isHandlingCancel:
 			return createLoginFailureResponse(isCancel: true, message: "CANCELBYUSER")
 		case .failure(let error):
 			return createLoginFailureResponse(
@@ -231,12 +239,12 @@ class RNNaverLogin: NSObject {
 	
 	/// The SDK describes these with everything it has, which can include the
 	/// answer of the token server. Apps show and log the message, so leave it out.
-	private func isNetworkError(_ error: NidError) -> Bool {
+	private static func isNetworkError(_ error: NidError) -> Bool {
 		if case .serverError(.networkError) = error { return true }
 		return false
 	}
 	
-	private func createLoginFailureResponse(isCancel: Bool, message: String) -> [String: Any] {
+	private static func createLoginFailureResponse(isCancel: Bool, message: String) -> [String: Any] {
 		return [
 			"isSuccess": false,
 			"failureResponse": [

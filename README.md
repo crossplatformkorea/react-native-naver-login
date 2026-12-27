@@ -58,7 +58,7 @@ npx react-native spm add --deintegrate
 iOS의 네이버 SDK가 지원이 끝난 `NaverThirdPartyLogin`에서 [`NidThirdPartyLogin`](https://github.com/naver/naveridlogin-sdk-ios-swift)으로 바뀌었습니다. JavaScript 함수와 타입, Android는 그대로입니다.
 
 - iOS 최소 버전이 15.0으로 올라갑니다. React Native 0.75 이하의 기본값은 이보다 낮으므로 앱의 최소 버전을 직접 올려주세요.
-- `AppDelegate`나 `SceneDelegate`에서 `NaverThirdPartyLoginConnection`을 사용하고 있다면 [아래](#3-로그인-후-돌아오는-url-핸들링-로직-추가)의 `RNNaverLogin`으로 바꿔주세요. Expo config plugin을 사용하는 앱은 `npx expo prebuild`를 다시 실행하면 바뀝니다. 자동으로 바꿀 수 없는 코드가 있으면 경고가 표시됩니다.
+- `AppDelegate`나 `SceneDelegate`에서 `NaverThirdPartyLoginConnection`을 사용하고 있다면 [아래](#3-로그인-후-돌아오는-url-핸들링-로직-추가)의 `RNNaverLogin`으로 바꿔주세요. Expo config plugin을 사용하는 앱은 `npx expo prebuild`를 다시 실행하면 바뀝니다. 두 파일에 자동으로 바꿀 수 없는 코드가 있으면 경고가 표시됩니다. Bridging Header의 `NaverThirdPartyLogin` import는 직접 지워주세요.
 - 이전 SDK가 기기에 저장한 토큰은 이어지지 않습니다. 업데이트 후 `deleteToken`을 사용하려면 다시 로그인해야 합니다.
 - `initialize`는 앱을 실행한 뒤 첫 호출의 값만 적용됩니다. 값을 바꾸려면 앱을 다시 시작해야 합니다. `disableNaverAppAuthIOS`는 호출할 때마다 적용됩니다.
 - iOS의 오류 메시지가 달라집니다. `CANCELBYUSER`와 `NETWORKERROR`를 제외하면 `UNAUTHORIZEDCLIENT` 같은 코드 대신 새 SDK의 설명이 전달됩니다. 취소 여부는 메시지 대신 `isCancel`로 확인해주세요.

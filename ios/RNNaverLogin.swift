@@ -24,10 +24,8 @@ class RNNaverLogin: NSObject {
 	private static var isHandlingCancel = false
 	
 	private var loginPromiseResolver: RCTPromiseResolveBlock? = nil
-	/// Whether a login is open that the SDK is going to answer.
-	private var isLoginOpen = false
-	private var isBrowserLogin = false
-	private var disableNaverAppAuth = false
+	/// When the login began that the SDK has not answered yet.
+	private static var loginStartedAt: Date?
 	
 	/// The calls that wait for the one delete request in flight.
 	private var pendingDeletes: [(resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock)] = []
@@ -45,12 +43,17 @@ class RNNaverLogin: NSObject {
 	}
 	
 	/// The user may come back from the Naver app without an answer, and the SDK
-	/// does not tell. The in-app browser stays open and always answers.
+	/// does not tell.
 	@objc
 	private func didEnterBackground() {
-		if !isBrowserLogin {
-			isLoginOpen = false
-		}
+		RNNaverLogin.loginStartedAt = nil
+	}
+	
+	/// Whether a login has just begun, or a system prompt of it covers the app.
+	/// A later one may never be answered, so do not wait for it.
+	private static var isLoginStarting: Bool {
+		guard let loginStartedAt else { return false }
+		return Date().timeIntervalSince(loginStartedAt) < 2 || UIApplication.shared.applicationState != .active
 	}
 	
 	@objc
@@ -68,26 +71,33 @@ class RNNaverLogin: NSObject {
 		}
 		defer { isHandlingCancel = false }
 		
-		return NidOAuth.shared.handleURL(url)
+		let isHandled = NidOAuth.shared.handleURL(url)
+		if isHandled && query.contains(where: { $0.name == "authCode" }) {
+			// The SDK now requests the token.
+			loginStartedAt = Date()
+		}
+		return isHandled
 	}
 	
 	@objc
 	func initialize(_ serviceUrlScheme: String, consumerKey: String, consumerSecret: String,
 	                appName: String, disableNaverAppAuth: Bool) {
-		DispatchQueue.main.async { [self] in
+		DispatchQueue.main.async {
 			// The SDK keeps the values of its first `initialize` until the app
 			// restarts, so do not spend that on values that cannot work.
 			guard ![serviceUrlScheme, consumerKey, consumerSecret].contains(where: { $0.isEmpty }) else { return }
+			
+			// iOS ends the app when the browser login gets `scheme://`.
+			let urlScheme = serviceUrlScheme.components(separatedBy: ":")[0]
 			
 			NidOAuth.shared.setLoginBehavior(disableNaverAppAuth ? .inAppBrowser : .appPreferredWithInAppBrowserFallback)
 			NidOAuth.shared.initialize(
 				appName: appName,
 				clientId: consumerKey,
 				clientSecret: consumerSecret,
-				urlScheme: serviceUrlScheme
+				urlScheme: urlScheme
 			)
 			RNNaverLogin.isInitialized = true
-			self.disableNaverAppAuth = disableNaverAppAuth
 		}
 	}
 	
@@ -108,22 +118,16 @@ class RNNaverLogin: NSObject {
 			// After a double tap the sign-in window of the first call is still there.
 			// Take over its answer. The SDK keeps the state of one login only, so a
 			// second request would make it reject the first one.
-			guard !isLoginOpen else { return }
+			guard !RNNaverLogin.isLoginStarting else { return }
 			
-			isLoginOpen = true
-			isBrowserLogin = disableNaverAppAuth || !RNNaverLogin.isNaverAppInstalled
+			RNNaverLogin.loginStartedAt = Date()
 			
 			NidOAuth.shared.requestLogin { [weak self] result in
+				RNNaverLogin.loginStartedAt = nil
 				guard let self else { return }
-				self.isLoginOpen = false
 				self.settleLogin(self.createLoginResponse(result))
 			}
 		}
-	}
-	
-	/// The SDK chooses between the Naver app and the browser with the same check.
-	private static var isNaverAppInstalled: Bool {
-		return UIApplication.shared.canOpenURL(URL(string: "\(Constant.naverAppThirdLoginScheme)://")!)
 	}
 	
 	@objc

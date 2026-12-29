@@ -23,7 +23,7 @@ React Native 네이버 로그인 라이브러리 입니다.
 
 ## Installation
 
-> ❗️ `2.x` 버전은 [2.3.1 태그](https://github.com/crossplatformkorea/react-native-naver-login/tree/2.3.1)의 설치 가이드와 사용법을 따라주세요.
+> ❗️ `2.x` 버전은 [2.3.1 태그](https://github.com/crossplatformkorea/react-native-naver-login/tree/2.3.1)의 설치 가이드와 사용법을 따라주세요. 설치할 때는 `@react-native-seoul/naver-login@2.3.1`처럼 버전을 지정해야 합니다.
 
 ```shell
 # npm
